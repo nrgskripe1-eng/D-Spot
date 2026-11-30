@@ -516,6 +516,24 @@ internal class SongRepositoryImpl(
             }
         }.flowOn(Dispatchers.Default)
 
+    private fun resolveHlsUrl(
+        baseUrl: String,
+        target: String,
+    ): String {
+        if (target.startsWith("http://", ignoreCase = true) || target.startsWith("https://", ignoreCase = true)) {
+            return target
+        }
+        val schemeEnd = baseUrl.indexOf("://")
+        val originEnd = if (schemeEnd >= 0) baseUrl.indexOf('/', schemeEnd + 3) else -1
+        val origin = if (originEnd >= 0) baseUrl.substring(0, originEnd) else baseUrl
+        if (target.startsWith("/")) {
+            return origin + target
+        }
+        val lastSlash = baseUrl.lastIndexOf('/')
+        val dir = if (lastSlash >= 0) baseUrl.substring(0, lastSlash + 1) else "$baseUrl/"
+        return dir + target
+    }
+
     override fun downloadToFile(
         track: Track,
         path: String,
@@ -536,18 +554,47 @@ internal class SongRepositoryImpl(
                         val bytes = client.get(streamUrl).body<ByteArray>()
                         val header = bytes.decodeToString(0, minOf(bytes.size, 32))
                         if (header.trimStart().startsWith("#EXTM3U")) {
-                            val outPath = "$path.ts".toPath()
-                            val playlistText = bytes.decodeToString()
+                            var playlistUrl = streamUrl
+                            var playlistText = bytes.decodeToString()
+                            if (playlistText.contains("#EXT-X-STREAM-INF")) {
+                                val variantUrl =
+                                    playlistText
+                                        .lineSequence()
+                                        .map { it.trim() }
+                                        .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+                                if (!variantUrl.isNullOrBlank()) {
+                                    playlistUrl = resolveHlsUrl(playlistUrl, variantUrl)
+                                    playlistText = client.get(playlistUrl).body<ByteArray>().decodeToString()
+                                }
+                            }
+                            val initMapMatch =
+                                Regex("""#EXT-X-MAP:[^\n]*URI="([^"]+)"""")
+                                    .find(playlistText)
+                            val initSegmentUrl =
+                                initMapMatch?.groupValues?.getOrNull(1)?.let {
+                                    resolveHlsUrl(playlistUrl, it)
+                                }
                             val segmentUrls =
                                 playlistText
                                     .lineSequence()
                                     .map { it.trim() }
                                     .filter { it.isNotEmpty() && !it.startsWith("#") }
+                                    .map { resolveHlsUrl(playlistUrl, it) }
                                     .toList()
                             if (segmentUrls.isEmpty()) {
                                 error("Empty HLS playlist")
                             }
+                            val outPath =
+                                if (initSegmentUrl != null) {
+                                    "$path.m4a".toPath()
+                                } else {
+                                    "$path.ts".toPath()
+                                }
                             okio.FileSystem.SYSTEM.write(outPath) {
+                                if (initSegmentUrl != null) {
+                                    val initBytes = client.get(initSegmentUrl).body<ByteArray>()
+                                    write(initBytes)
+                                }
                                 segmentUrls.forEachIndexed { index, segUrl ->
                                     val segBytes = client.get(segUrl).body<ByteArray>()
                                     write(segBytes)

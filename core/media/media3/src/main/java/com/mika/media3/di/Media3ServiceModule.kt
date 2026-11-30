@@ -244,6 +244,7 @@ private fun provideResolvingDataSourceFactory(
     dataStoreManager: DataStoreManager,
     streamRepository: StreamRepository,
     coroutineScope: CoroutineScope,
+    context: Context,
 ): DataSource.Factory {
     val chunkLength = 10 * 512 * 1024L
     return ResolvingDataSource.Factory(cacheDataSourceFactory) { dataSpec ->
@@ -254,6 +255,17 @@ private fun provideResolvingDataSourceFactory(
         if (LiveStreamRegistry.isLive(videoId)) throw LiveStreamDetectedException(videoId)
         Logger.d("Stream", mediaId)
         Logger.d("Stream", mediaId.startsWith(MERGING_DATA_TYPE.VIDEO).toString())
+        if (videoId.startsWith("sc_")) {
+            val scDir = java.io.File(context.filesDir, "sc_downloads")
+            val localFile =
+                listOf(".ts", ".mp3", ".m4a")
+                    .map { java.io.File(scDir, "$videoId$it") }
+                    .firstOrNull { it.exists() && it.length() > 0L }
+            if (localFile != null) {
+                Logger.d("Stream", "Downloaded SoundCloud $videoId -> ${localFile.absolutePath}")
+                return@Factory dataSpec.withUri(android.net.Uri.fromFile(localFile))
+            }
+        }
         if (downloadCache.isFullyCached(mediaId, dataSpec.position)) {
             // Only on the first chunk: the subrange below makes the resolver run once per
             // chunk, and updateFormat is a fire-and-forget youTube.player() call with no
@@ -408,6 +420,7 @@ private fun provideMediaSourceFactory(
             dataStoreManager,
             streamRepository,
             coroutineScope,
+            context,
         ),
         provideExtractorFactory(),
     ).setLoadErrorHandlingPolicy(LiveStreamAwareLoadErrorHandlingPolicy())

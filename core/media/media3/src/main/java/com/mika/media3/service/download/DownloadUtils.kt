@@ -1,4 +1,4 @@
-﻿package com.mika.media3.service.download
+package com.mika.media3.service.download
 
 import android.content.Context
 import androidx.core.net.toUri
@@ -13,6 +13,7 @@ import androidx.media3.exoplayer.dash.manifest.DashManifestParser
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadNotificationHelper
+import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
 import coil3.ImageLoader
@@ -212,6 +213,39 @@ internal class DownloadUtils(
             if (imageResult.image?.height != imageResult.image?.width && imageResult.image != null) {
                 isVideo = true
             }
+        }
+        if (videoId.startsWith("sc_")) {
+            coroutineScope.launch {
+                songRepository.updateDownloadState(videoId, DownloadState.STATE_DOWNLOADING)
+                val scDir = java.io.File(context.filesDir, "sc_downloads").apply { mkdirs() }
+                val outBase = java.io.File(scDir, videoId).absolutePath
+                val track =
+                    com.mika.domain.data.model.browse.album.Track(
+                        album = null,
+                        artists = emptyList(),
+                        duration = null,
+                        durationSeconds = null,
+                        isAvailable = true,
+                        isExplicit = false,
+                        likeStatus = null,
+                        thumbnails = null,
+                        title = title,
+                        videoId = videoId,
+                        videoType = null,
+                        category = null,
+                        feedbackTokens = null,
+                        resultType = null,
+                        year = null,
+                    )
+                songRepository.downloadToFile(track, outBase, videoId, isVideo = false).collect { progress ->
+                    if (progress.isDone) {
+                        songRepository.updateDownloadState(videoId, DownloadState.STATE_DOWNLOADED)
+                    } else if (progress.isError) {
+                        songRepository.updateDownloadState(videoId, DownloadState.STATE_NOT_DOWNLOADED)
+                    }
+                }
+            }
+            return
         }
         val downloadRequest =
             DownloadRequest
