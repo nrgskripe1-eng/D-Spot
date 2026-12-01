@@ -661,15 +661,78 @@ class SharedViewModel(
             val searchRepo = org.koin.mp.KoinPlatform.getKoin().get<com.mika.domain.repository.SearchRepository>()
             when (type) {
                 "track" -> {
+                    val trackArtist = runCatching {
+                        val client = io.ktor.client.HttpClient()
+                        try {
+                            val html = client.get("https://open.spotify.com/embed/track/$id").bodyAsText()
+                            val nextDataJson = Regex("""<script id="__NEXT_DATA__" type="application/json">(.*?)</script>""")
+                                .find(html)?.groupValues?.getOrNull(1)
+                            val embedArtist = if (nextDataJson != null) {
+                                val root = kotlinx.serialization.json.Json.parseToJsonElement(nextDataJson) as? kotlinx.serialization.json.JsonObject
+                                val entity = (((root?.get("props") as? kotlinx.serialization.json.JsonObject)
+                                    ?.get("pageProps") as? kotlinx.serialization.json.JsonObject)
+                                    ?.get("state") as? kotlinx.serialization.json.JsonObject)
+                                    ?.get("data") as? kotlinx.serialization.json.JsonObject
+                                val entityObj = entity?.get("entity") as? kotlinx.serialization.json.JsonObject
+                                val artistsArr = entityObj?.get("artists") as? kotlinx.serialization.json.JsonArray
+                                val firstArtist = (artistsArr?.firstOrNull() as? kotlinx.serialization.json.JsonObject)
+                                    ?.get("name")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+                                firstArtist?.takeIf { it.isNotBlank() }
+                                    ?: (entityObj?.get("subtitle") as? kotlinx.serialization.json.JsonPrimitive)?.content
+                                    ?: ""
+                            } else {
+                                ""
+                            }
+                            if (embedArtist.isNotBlank()) {
+                                embedArtist
+                            } else {
+                                val pageHtml = client.get("https://open.spotify.com/track/$id").bodyAsText()
+                                val ogDesc = Regex("""<meta\s+property="og:description"\s+content="([^"]+)"""")
+                                    .find(pageHtml)?.groupValues?.getOrNull(1)
+                                    ?: Regex("""<meta\s+content="([^"]+)"\s+property="og:description"""")
+                                        .find(pageHtml)?.groupValues?.getOrNull(1)
+                                    ?: ""
+                                ogDesc.substringBefore("·").substringBefore("\u00b7").trim()
+                            }
+                        } finally {
+                            client.close()
+                        }
+                    }.getOrDefault("")
+
+                    val query = "$title $trackArtist".trim()
+                    val spTitleLower = title.lowercase()
+                    val unwantedWords = listOf(
+                        "karaoke", "cover", "remix", "tribute", "instrumental",
+                        "sped up", "slowed", "reverb", "8d", "nightcore",
+                        "acoustic", "live", "parody", "lullaby", "piano",
+                        "8-bit", "ringtone",
+                    )
+                    val mainArtistLower = trackArtist.substringBefore(",").trim().lowercase()
                     var matchedId: String? = null
-                    searchRepo.getSearchDataSong(title).collect { res ->
+                    searchRepo.getSearchDataSong(query).collect { res ->
                         if (res is Resource.Success<*>) {
                             @Suppress("UNCHECKED_CAST")
                             val list = res.data as? List<com.mika.domain.data.model.searchResult.songs.SongsResult>
-                            matchedId = list?.firstOrNull()?.videoId
+                            val strictFiltered = list?.filter { song ->
+                                val songTitle = (song.title ?: "").lowercase()
+                                val songArtists = song.artists?.joinToString(" ") { it.name }.orEmpty().lowercase()
+                                val hasUnwanted = unwantedWords.any { w ->
+                                    !spTitleLower.contains(w) && (songTitle.contains(w) || songArtists.contains(w))
+                                }
+                                if (hasUnwanted) return@filter false
+                                if (mainArtistLower.isNotBlank() && !songArtists.contains(mainArtistLower)) {
+                                    return@filter false
+                                }
+                                true
+                            }.orEmpty()
+                            val best = strictFiltered.firstOrNull { song ->
+                                val songTitle = (song.title ?: "").lowercase()
+                                songTitle.contains(spTitleLower) || spTitleLower.contains(songTitle)
+                            } ?: strictFiltered.firstOrNull()
+                            matchedId = best?.videoId
                         }
                     }
-                    if (matchedId != null) loadSharedMediaItem(matchedId!!) else onNavigateSearch(title)
+                    if (matchedId != null) loadSharedMediaItem(matchedId!!) else onNavigateSearch(query)
                 }
                 "artist" -> {
                     var channelId: String? = null
