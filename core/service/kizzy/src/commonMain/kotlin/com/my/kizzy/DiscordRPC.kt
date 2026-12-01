@@ -67,15 +67,10 @@ class DiscordRPC(
             smallImage = RpcImage.ExternalImage(APP_ICON),
             largeText = albumDisplay,
             smallText = tooltipText,
-            buttons = buildList {
-                // Button 1: direct track link
-                add("▶ Play on D-Spot" to trackUrl)
-                // Button 2: listen together room link, or download link as fallback
-                if (!roomCode.isNullOrBlank()) {
-                    add("Listen Together 🎧" to "https://dspot-web.vercel.app/room/$roomCode")
-                } else {
-                    add("Get D-Spot" to "https://dspot-web.vercel.app/download")
-                }
+            buttons = if (!roomCode.isNullOrBlank()) {
+                listOf("Join Together" to "https://dspot-web.vercel.app/room/$roomCode")
+            } else {
+                emptyList()
             },
             type = activityType,
             since = currentTime,

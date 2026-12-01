@@ -265,25 +265,14 @@ class DesktopDiscordIpc(
                                 })
                             }
                         }
-                        put("buttons", buildJsonArray {
-                            // Button 1: direct track link
-                            addJsonObject {
-                                put("label", "▶ Play on D-Spot")
-                                put("url", trackUrl)
-                            }
-                            // Button 2: listen together room link, or download link as fallback
-                            if (!roomCode.isNullOrBlank()) {
+                        if (!roomCode.isNullOrBlank()) {
+                            put("buttons", buildJsonArray {
                                 addJsonObject {
-                                    put("label", "Listen Together 🎧")
+                                    put("label", "Join Together")
                                     put("url", "https://dspot-web.vercel.app/room/$roomCode")
                                 }
-                            } else {
-                                addJsonObject {
-                                    put("label", "Get D-Spot")
-                                    put("url", "https://dspot-web.vercel.app/download")
-                                }
-                            }
-                        })
+                            })
+                        }
                     }
                 }
                 put("nonce", currentTime.toString())
