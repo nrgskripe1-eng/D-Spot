@@ -35,7 +35,7 @@ class DiscordRPC(
 
         // State: artist line — with room or paused indicator
         val stateText = when {
-            !roomCode.isNullOrBlank() -> "$rawArtist • 🎧 Room $roomCode ($roomMemberCount)"
+            !roomCode.isNullOrBlank() -> "$rawArtist • Room $roomCode"
             isPaused -> "⏸ Paused • $rawArtist"
             else -> rawArtist
         }
