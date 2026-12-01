@@ -247,7 +247,9 @@ private fun provideResolvingDataSourceFactory(
     context: Context,
 ): DataSource.Factory {
     val chunkLength = 10 * 512 * 1024L
-    return ResolvingDataSource.Factory(cacheDataSourceFactory) { dataSpec ->
+    return ResolvingDataSource.Factory(
+        androidx.media3.datasource.DefaultDataSource.Factory(context, cacheDataSourceFactory),
+    ) { dataSpec ->
         val mediaId = dataSpec.key ?: error("No media id")
         val videoId = mediaId.removePrefix(MERGING_DATA_TYPE.VIDEO)
         // A live broadcast reached a progressive source that was built before it was known to be
