@@ -140,6 +140,7 @@ jobs:
         run: |
           echo "" >> ./gradle.properties
           echo "isFullBuild=true" >> ./gradle.properties
+          ./gradlew :composeApp:generateBuildKonfig --rerun-tasks --no-configuration-cache
           bash ./build_and_sign_apk.sh --release --universal
 
       - name: Upload Universal APK
@@ -200,7 +201,9 @@ jobs:
           ls -la mpv-natives/
 
       - name: Build Windows MSI installer
-        run: ./gradlew :desktopApp:packageMsi --no-configuration-cache
+        run: |
+          ./gradlew :composeApp:generateBuildKonfig --rerun-tasks --no-configuration-cache
+          ./gradlew :desktopApp:packageMsi --no-configuration-cache
 
       - name: Upload Windows MSI installer
         uses: actions/upload-artifact@v4
