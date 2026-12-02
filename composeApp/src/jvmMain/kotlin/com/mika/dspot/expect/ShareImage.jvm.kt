@@ -62,6 +62,15 @@ actual suspend fun shareVideo(
         }
     }
 
+actual suspend fun generateAndShareStoryVideo(
+    cardImageBytes: ByteArray,
+    videoId: String,
+    startPositionMs: Long,
+    fileName: String,
+    chooserTitle: String,
+    contentUrl: String?,
+): Boolean = shareImage(cardImageBytes, fileName.replace(".mp4", ".png"), chooserTitle, "image/png", contentUrl)
+
 private fun writeToDownloads(
     bytes: ByteArray,
     fileName: String,

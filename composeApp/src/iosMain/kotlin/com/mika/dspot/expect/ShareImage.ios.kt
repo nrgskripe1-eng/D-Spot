@@ -33,3 +33,15 @@ actual suspend fun shareVideo(
     return true
 }
 
+@OptIn(ExperimentalForeignApi::class)
+actual suspend fun generateAndShareStoryVideo(
+    cardImageBytes: ByteArray,
+    videoId: String,
+    startPositionMs: Long,
+    fileName: String,
+    chooserTitle: String,
+    contentUrl: String?,
+): Boolean {
+    return true
+}
+

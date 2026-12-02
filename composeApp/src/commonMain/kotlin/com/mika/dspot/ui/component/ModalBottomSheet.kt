@@ -1602,6 +1602,8 @@ fun NowPlayingBottomSheet(
             artwork = screenDataState.bitmap,
             seedColor = rememberSurfaceDarkColors().container,
             contentUrl = url,
+            videoId = uiState.songUIState.videoId,
+            startPositionMs = timelineState.current,
             albumName = uiState.songUIState.album?.name,
             lyricLine = activeLyricLine,
             onDismiss = { showStoryShareSheet = false },

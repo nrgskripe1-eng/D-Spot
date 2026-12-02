@@ -37,3 +37,12 @@ expect suspend fun shareVideo(
     chooserTitle: String,
     contentUrl: String? = null,
 ): Boolean
+
+expect suspend fun generateAndShareStoryVideo(
+    cardImageBytes: ByteArray,
+    videoId: String,
+    startPositionMs: Long,
+    fileName: String,
+    chooserTitle: String,
+    contentUrl: String? = null,
+): Boolean
