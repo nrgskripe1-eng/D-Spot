@@ -39,7 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,8 +67,7 @@ fun StoryShareCard(
     background: Color,
     modifier: Modifier = Modifier,
     albumName: String? = null,
-    currentDurationText: String = "01:24",
-    totalDurationText: String = "03:56",
+    lyricLine: String? = null,
     isSpinning: Boolean = true,
 ) {
     val content = background.shareCardContentColor()
@@ -141,44 +140,8 @@ fun StoryShareCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Header: Clean Track Timestamp Pill (01:24 / 03:56)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.10f))
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                ) {
-                    Text(
-                        text = currentDurationText,
-                        color = content,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                    Text(
-                        text = " / $totalDurationText",
-                        color = content.copy(alpha = 0.45f),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                }
-
-                Text(
-                    text = "33 ⅓ RPM",
-                    color = content.copy(alpha = 0.35f),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 1.sp,
-                )
-            }
+            // Top breathing room (clean, no timestamp or RPM)
+            Spacer(modifier = Modifier.height(8.dp))
 
             // Centerpiece: Turntable Vinyl sliding out of Album Sleeve
             Box(
@@ -298,6 +261,38 @@ fun StoryShareCard(
                             )
                         }
                     }
+                }
+            }
+
+            // Lyric Quote (if available)
+            if (!lyricLine.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(2.5.dp)
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(content.copy(alpha = 0.55f)),
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "\"$lyricLine\"",
+                        color = content.copy(alpha = 0.88f),
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontStyle = FontStyle.Italic,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
 

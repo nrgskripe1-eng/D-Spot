@@ -22,8 +22,7 @@ fun StoryShareSheet(
     contentUrl: String?,
     onDismiss: () -> Unit,
     albumName: String? = null,
-    currentDurationText: String = "01:24",
-    totalDurationText: String = "03:56",
+    lyricLine: String? = null,
 ) {
     ShareImageSheet(
         title = stringResource(Res.string.share_to_story),
@@ -38,8 +37,7 @@ fun StoryShareSheet(
             artwork = artwork,
             background = seedColor,
             albumName = albumName,
-            currentDurationText = currentDurationText,
-            totalDurationText = totalDurationText,
+            lyricLine = lyricLine,
             isSpinning = false, // static at nice angle for image capture
             modifier = captureModifier,
         )

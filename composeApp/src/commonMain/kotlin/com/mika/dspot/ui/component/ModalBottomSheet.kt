@@ -1582,15 +1582,18 @@ fun NowPlayingBottomSheet(
         val timelineState by sharedViewModel.timeline.collectAsStateWithLifecycle()
         val url = "https://music.youtube.com/watch?v=${uiState.songUIState.videoId}"
 
-        val currentText = if (timelineState.current > 0L) {
-            com.mika.dspot.extension.formatDuration(timelineState.current)
-        } else {
-            "00:00"
-        }
-        val totalText = if (timelineState.total > 0L) {
-            com.mika.dspot.extension.formatDuration(timelineState.total)
-        } else {
-            "03:45"
+        val activeLyricLine = remember(screenDataState.lyricsData, timelineState.current) {
+            val lines = screenDataState.lyricsData?.lyrics?.lines
+            if (lines.isNullOrEmpty()) {
+                null
+            } else {
+                val currentMs = timelineState.current
+                val active = lines.lastOrNull { line ->
+                    val startMs = line.startTimeMs.toLongOrNull() ?: Long.MAX_VALUE
+                    startMs <= currentMs && line.words.isNotBlank()
+                } ?: lines.firstOrNull { it.words.isNotBlank() }
+                active?.words?.trim()
+            }
         }
 
         StoryShareSheet(
@@ -1600,8 +1603,7 @@ fun NowPlayingBottomSheet(
             seedColor = rememberSurfaceDarkColors().container,
             contentUrl = url,
             albumName = uiState.songUIState.album?.name,
-            currentDurationText = currentText,
-            totalDurationText = totalText,
+            lyricLine = activeLyricLine,
             onDismiss = { showStoryShareSheet = false },
         )
     }
