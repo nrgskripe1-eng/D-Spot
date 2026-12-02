@@ -61,10 +61,13 @@ import io.sentry.Sentry
 import io.sentry.SentryLevel
 import io.sentry.protocol.OperatingSystem
 import io.sentry.protocol.User
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import multiplatform.network.cmptoast.ToastHost
 import multiplatform.network.cmptoast.showToast
@@ -209,6 +212,7 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
     }
     // Past the guard on purpose: a second instance must not open the same log files.
     Logger.enableFileLogging(getHomeFolderPath(listOf(".dspot", "logs")))
+    val startupStartMs = System.currentTimeMillis()
 
     // First instance only: deliver our own deep link (non-macOS passes URI via args).
     if (!isMacOS) {
@@ -239,24 +243,29 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
         }
     changeLanguageNative(language)
 
-    VersionManager.initialize()
-    configLastfm(BuildKonfig.lastfmApiKey, BuildKonfig.lastfmSecret)
-    if (BuildKonfig.sentryDsn.isNotEmpty()) {
-        val installationId = machineId()
-        Sentry.init { options ->
-            options.dsn = BuildKonfig.sentryDsn
-            options.release = "dspot-desktop@${VersionManager.getVersionName()}"
-            options.setDiagnosticLevel(SentryLevel.ERROR)
-            options.distinctId = installationId
-            options.isSendDefaultPii = true
-            options.setTracesSampler { context -> if (context.transactionContext.name == SENTRY_APP_OPEN) 1.0 else 0.0 }
+    // Defer non-UI-critical initialization to background IO thread so the window opens immediately
+    CoroutineScope(Dispatchers.IO).launch {
+        VersionManager.initialize()
+        configLastfm(BuildKonfig.lastfmApiKey, BuildKonfig.lastfmSecret)
+        if (BuildKonfig.sentryDsn.isNotEmpty()) {
+            val installationId = machineId()
+            Sentry.init { options ->
+                options.dsn = BuildKonfig.sentryDsn
+                options.release = "dspot-desktop@${VersionManager.getVersionName()}"
+                options.setDiagnosticLevel(SentryLevel.ERROR)
+                options.distinctId = installationId
+                options.isSendDefaultPii = true
+                options.setTracesSampler { context -> if (context.transactionContext.name == SENTRY_APP_OPEN) 1.0 else 0.0 }
+            }
+            // sentry-java fills in no OS context on the JVM (only sentry-android does). The global scope reaches
+            // every event and the app.open transaction, on every thread.
+            Sentry.configureScope(ScopeType.GLOBAL) { it.contexts.setOperatingSystem(desktopOs()) }
+            if (installationId != null) Sentry.setUser(User().apply { id = installationId })
+            Sentry.startSession()
+            Sentry.startTransaction(SENTRY_APP_OPEN, SENTRY_APP_OPEN).finish()
         }
-        // sentry-java fills in no OS context on the JVM (only sentry-android does). The global scope reaches
-        // every event and the app.open transaction, on every thread.
-        Sentry.configureScope(ScopeType.GLOBAL) { it.contexts.setOperatingSystem(desktopOs()) }
-        if (installationId != null) Sentry.setUser(User().apply { id = installationId })
-        Sentry.startSession()
-        Sentry.startTransaction(SENTRY_APP_OPEN, SENTRY_APP_OPEN).finish()
+        // Register dspot:// protocol handler on Windows (HKCU, no admin needed)
+        WindowsProtocolRegistrar.register()
     }
 
     val mediaPlayerHandler by inject<MediaPlayerHandler>(MediaPlayerHandler::class.java)
@@ -283,9 +292,6 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
         }
     }
 
-    // Register dspot:// protocol handler on Windows (HKCU, no admin needed)
-    WindowsProtocolRegistrar.register()
-
     val desktopNotificationManager = getKoin().get<DesktopNotificationManager>()
     desktopNotificationManager.initialize()
 
@@ -310,6 +316,7 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
     }
 
     governedApplication {
+        Logger.i("Startup", "governedApplication entered in ${System.currentTimeMillis() - startupStartMs}ms")
         // Main Window - center-aligned by default so it never relies on WindowLocationTracker cascade
         val windowState =
             rememberWindowState(
@@ -551,6 +558,7 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
                 }
 
                 val context = LocalPlatformContext.current
+                val coilOkHttpClient = remember { OkHttpClient() }
                 setSingletonImageLoaderFactory {
                     lateinit var imageLoader: ImageLoader
                     imageLoader =
@@ -560,12 +568,11 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
                                 add(NetworkFirstInterceptor { imageLoader })
                                 add(
                                     OkHttpNetworkFetcherFactory(
-                                        callFactory = {
-                                            OkHttpClient()
-                                        },
+                                        callFactory = { coilOkHttpClient },
                                     ),
                                 )
-                            }.diskCachePolicy(CachePolicy.ENABLED)
+                            }.memoryCachePolicy(CachePolicy.ENABLED)
+                            .diskCachePolicy(CachePolicy.ENABLED)
                             .networkCachePolicy(CachePolicy.ENABLED)
                             .diskCache(
                                 DiskCache
@@ -573,7 +580,7 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
                                     .directory(FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "image_cache")
                                     .maxSizeBytes(512L * 1024 * 1024)
                                     .build(),
-                            ).crossfade(true)
+                            ).crossfade(150)
                             .build()
                     imageLoader
                 }

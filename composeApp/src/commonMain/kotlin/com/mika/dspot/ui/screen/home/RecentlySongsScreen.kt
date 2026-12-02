@@ -1,4 +1,4 @@
-﻿package com.mika.dspot.ui.screen.home
+package com.mika.dspot.ui.screen.home
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -111,6 +111,15 @@ fun RecentlySongsScreen(
                         is PlaylistEntity -> "playlist_${item.id}_$index"
                         is ArtistEntity -> "artist_${item.channelId}_$index"
                         else -> index.toString()
+                    }
+                },
+                contentType = { index ->
+                    when (recentlyItems[index]) {
+                        is SongEntity -> "song"
+                        is AlbumEntity -> "album"
+                        is PlaylistEntity -> "playlist"
+                        is ArtistEntity -> "artist"
+                        else -> "unknown"
                     }
                 },
             ) { index ->

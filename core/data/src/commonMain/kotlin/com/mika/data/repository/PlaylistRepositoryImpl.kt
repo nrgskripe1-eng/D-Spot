@@ -623,7 +623,28 @@ internal class PlaylistRepositoryImpl(
                                             }
                                         }
                                     }
-                                    bestItem?.toTrack()
+                                    var fallbackTrack = bestItem?.toTrack()
+                                    if (fallbackTrack == null) {
+                                        val vidItems =
+                                            youTube.search(cleanQuery, YouTube.SearchFilter.FILTER_VIDEO).getOrNull()
+                                                ?.items?.filterIsInstance<com.mika.kotlinytmusicscraper.models.VideoItem>().orEmpty()
+                                        val firstArtistVid = artistLower.split(",").first().trim()
+                                        val bestVid =
+                                            vidItems.firstOrNull { item ->
+                                                val t = item.title.lowercase()
+                                                val a = item.artists.orEmpty().joinToString(" ") { it.name }.lowercase()
+                                                val bad = unwantedWords.any { w -> !spRawLower.contains(w) && (t.contains(w) || a.contains(w)) }
+                                                val titleOk = t == spTitleClean || t.contains(spTitleClean) || spTitleClean.contains(t)
+                                                !bad && titleOk && (firstArtistVid.isBlank() || a.contains(firstArtistVid) || t.contains(firstArtistVid))
+                                            } ?: vidItems.firstOrNull { item ->
+                                                val t = item.title.lowercase()
+                                                val a = item.artists.orEmpty().joinToString(" ") { it.name }.lowercase()
+                                                val bad = unwantedWords.any { w -> !spRawLower.contains(w) && (t.contains(w) || a.contains(w)) }
+                                                !bad && (t == spTitleClean || t.contains(spTitleClean) || spTitleClean.contains(t))
+                                            }
+                                        fallbackTrack = bestVid?.toTrack()
+                                    }
+                                    fallbackTrack
                                 }.getOrNull()
                                 } finally {
                                     semaphore.release()

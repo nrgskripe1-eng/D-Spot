@@ -284,7 +284,20 @@ private fun provideResolvingDataSourceFactory(
                 }
             }
             Logger.d("Stream", "Downloaded $mediaId")
-            return@Factory dataSpec.subrange(dataSpec.uriPositionOffset, chunkLength)
+            // Even when playerCache reports a cache hit, attach a valid non-expired format URL
+            // if available in local DB so CacheDataSource can seamlessly fall back to HTTP
+            // on backward seeks if any span was evicted or incomplete, instead of throwing
+            // ERROR_CODE_IO_FILE_NOT_FOUND on a bare mediaId URI.
+            val fallbackUri =
+                runBlocking(Dispatchers.IO) {
+                    val id = mediaId.removePrefix(MERGING_DATA_TYPE.VIDEO)
+                    streamRepository.getNewFormat(id).lastOrNull()?.let { format ->
+                        val url = if (mediaId.contains(MERGING_DATA_TYPE.VIDEO)) format.videoUrl else format.audioUrl
+                        if (url != null && format.expiredTime > now()) url.toUri() else null
+                    }
+                }
+            val subranged = dataSpec.subrange(dataSpec.uriPositionOffset, chunkLength)
+            return@Factory if (fallbackUri != null) subranged.withUri(fallbackUri) else subranged
         }
         if (playerCache.isFullyCached(mediaId, dataSpec.position)) {
             // See the note above: once per track, not once per chunk.
@@ -314,7 +327,20 @@ private fun provideResolvingDataSourceFactory(
             // "clear cache" tap mid-song and playback dies with no way back.
             // Capping to chunkLength forces a re-check at every chunk boundary, so a
             // cache that shrinks under us falls back to resolving a real URL.
-            return@Factory dataSpec.subrange(dataSpec.uriPositionOffset, chunkLength)
+            // Even when playerCache reports a cache hit, attach a valid non-expired format URL
+            // if available in local DB so CacheDataSource can seamlessly fall back to HTTP
+            // on backward seeks if any span was evicted or incomplete, instead of throwing
+            // ERROR_CODE_IO_FILE_NOT_FOUND on a bare mediaId URI.
+            val fallbackUri =
+                runBlocking(Dispatchers.IO) {
+                    val id = mediaId.removePrefix(MERGING_DATA_TYPE.VIDEO)
+                    streamRepository.getNewFormat(id).lastOrNull()?.let { format ->
+                        val url = if (mediaId.contains(MERGING_DATA_TYPE.VIDEO)) format.videoUrl else format.audioUrl
+                        if (url != null && format.expiredTime > now()) url.toUri() else null
+                    }
+                }
+            val subranged = dataSpec.subrange(dataSpec.uriPositionOffset, chunkLength)
+            return@Factory if (fallbackUri != null) subranged.withUri(fallbackUri) else subranged
         }
         var dataSpecReturn: DataSpec = dataSpec
         var resolved = false

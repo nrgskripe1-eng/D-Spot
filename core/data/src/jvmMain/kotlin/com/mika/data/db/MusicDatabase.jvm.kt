@@ -1,4 +1,4 @@
-﻿package com.mika.data.db
+package com.mika.data.db
 
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -12,6 +12,7 @@ actual fun getDatabaseBuilder(
     return Room.databaseBuilder<MusicDatabase>(
         name = getDatabasePath()
     ).addTypeConverter(converters)
+        .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
 }
 
 actual fun getDatabasePath(): String {
