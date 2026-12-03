@@ -426,6 +426,41 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
                     false
                 }
             },
+            onKeyEvent = { event ->
+                if (event.type == KeyEventType.KeyDown && !event.isCtrlPressed && !event.isMetaPressed) {
+                    when (event.key) {
+                        Key.Spacebar -> {
+                            sharedViewModel.onUIEvent(com.mika.dspot.viewModel.UIEvent.PlayPause)
+                            true
+                        }
+                        Key.DirectionLeft -> {
+                            sharedViewModel.onUIEvent(com.mika.dspot.viewModel.UIEvent.Backward)
+                            true
+                        }
+                        Key.DirectionRight -> {
+                            sharedViewModel.onUIEvent(com.mika.dspot.viewModel.UIEvent.Forward)
+                            true
+                        }
+                        Key.DirectionUp -> {
+                            val currentVol = sharedViewModel.controllerState.value.volume
+                            sharedViewModel.onUIEvent(
+                                com.mika.dspot.viewModel.UIEvent.UpdateVolume((currentVol + 0.05f).coerceIn(0f, 1f)),
+                            )
+                            true
+                        }
+                        Key.DirectionDown -> {
+                            val currentVol = sharedViewModel.controllerState.value.volume
+                            sharedViewModel.onUIEvent(
+                                com.mika.dspot.viewModel.UIEvent.UpdateVolume((currentVol - 0.05f).coerceIn(0f, 1f)),
+                            )
+                            true
+                        }
+                        else -> false
+                    }
+                } else {
+                    false
+                }
+            },
         ) {
             // Returning from macOS System Settings is the only reliable time to learn whether the
             // user enabled notifications after denying the one-shot system prompt.

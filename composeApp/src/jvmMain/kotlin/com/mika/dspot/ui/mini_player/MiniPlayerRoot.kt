@@ -1,6 +1,9 @@
-﻿package com.mika.dspot.ui.mini_player
+package com.mika.dspot.ui.mini_player
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,11 +70,21 @@ fun MiniPlayerRoot(
     // Check if there's any track playing
     val hasTrack = nowPlayingData.nowPlayingTitle.isNotBlank()
 
-    Surface(
-        modifier = Modifier.fillMaxWidth().wrapContentHeight(),
-        color = Color(0xFF1C1C1E),
-        shape = RoundedCornerShape(12.dp),
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.01f))
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                ) {},
     ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().wrapContentHeight(),
+            color = Color(0xFF1C1C1E),
+            shape = RoundedCornerShape(12.dp),
+        ) {
         Box(modifier = Modifier.fillMaxWidth().wrapContentHeight()) {
             if (!hasTrack) {
                 // Show empty state
@@ -182,5 +195,6 @@ fun MiniPlayerRoot(
                         }.pointerHoverIcon(PointerIcon(Cursor(Cursor.MOVE_CURSOR))),
             )
         }
+    }
     }
 }

@@ -1,4 +1,4 @@
-﻿package com.mika.dspot.ui.mini_player
+package com.mika.dspot.ui.mini_player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,6 +23,7 @@ import com.mika.dspot.viewModel.UIEvent
 import org.jetbrains.compose.resources.painterResource
 import dspot.composeapp.generated.resources.Res
 import dspot.composeapp.generated.resources.circle_app_icon
+import kotlinx.coroutines.delay
 import java.awt.Dimension
 import java.util.prefs.Preferences
 
@@ -64,17 +65,17 @@ fun MiniPlayerWindow(
                     if (savedX.isNaN() || savedY.isNaN()) {
                         WindowPosition(Alignment.BottomEnd)
                     } else {
-                        WindowPosition(savedX.coerceAtLeast(0f).dp, savedY.coerceAtLeast(0f).dp)
+                        WindowPosition(savedX.dp, savedY.dp)
                     },
                 size = DpSize(savedWidth.coerceAtLeast(0f).dp, savedHeight.coerceAtLeast(0f).dp),
             ),
         )
     }
 
-    // Save position on change
+    // Save position on change (debounced to avoid disk I/O lag during drag/resize)
     LaunchedEffect(windowState.position, windowState.size) {
+        delay(300)
         val pos = windowState.position
-        Logger.w("MiniPlayerWindow", "Saving position: $pos")
         if (pos is WindowPosition.Absolute) {
             prefs.putFloat("windowX", pos.x.value)
             prefs.putFloat("windowY", pos.y.value)

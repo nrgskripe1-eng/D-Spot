@@ -121,7 +121,7 @@ fun AccountHubScreen(
     val lastfmLoggedIn by settingsViewModel.lastfmLoggedIn.collectAsStateWithLifecycle()
     val lastfmUsername by settingsViewModel.lastfmUsername.collectAsStateWithLifecycle()
     val lastfmScrobbleEnabled by settingsViewModel.lastfmScrobbleEnabled.collectAsStateWithLifecycle()
-    val localTrackingEnabled by settingsViewModel.localTrackingEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val localTrackingEnabled by settingsViewModel.localTrackingEnabled.collectAsStateWithLifecycle(initialValue = true)
     val sendData by remember { settingsViewModel.sendBackToGoogle.map { it == DataStoreManager.TRUE } }.collectAsStateWithLifecycle(initialValue = false)
     val spotifyLyrics by settingsViewModel.spotifyLyrics.collectAsStateWithLifecycle()
     val spotifyCanvas by settingsViewModel.spotifyCanvas.collectAsStateWithLifecycle()
@@ -385,11 +385,7 @@ fun AccountHubScreen(
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = if (localTrackingEnabled) {
-                                    "Your listening trends and insights"
-                                } else {
-                                    "Local tracking is disabled (turn on in Settings)"
-                                },
+                                text = "Your listening trends and insights",
                                 style = typo().bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

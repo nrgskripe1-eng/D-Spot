@@ -1704,10 +1704,7 @@ internal class DataStoreManagerImpl(
         }
     }
 
-    override val localTrackingEnabled: Flow<String> =
-        settingsDataStore.data.map { preferences ->
-            preferences[LOCAL_TRACKING_ENABLED] ?: FALSE
-        }
+    override val localTrackingEnabled: Flow<String> = kotlinx.coroutines.flow.flowOf(TRUE)
 
     override suspend fun setLocalTrackingEnabled(enabled: Boolean) {
         withContext(Dispatchers.Default) {

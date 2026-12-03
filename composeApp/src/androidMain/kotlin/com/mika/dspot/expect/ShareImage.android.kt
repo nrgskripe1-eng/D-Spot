@@ -389,12 +389,25 @@ actual suspend fun generateAndShareStoryVideo(
             }
 
             if (!outFile.exists() || outFile.length() == 0L) {
-                return@withContext false
+                return@withContext shareImage(
+                    bytes = cardImageBytes,
+                    fileName = fileName.replace(".mp4", ".png"),
+                    chooserTitle = chooserTitle,
+                    mimeType = MIME_PNG,
+                    contentUrl = contentUrl,
+                )
             }
 
             shareVideo(outFile.readBytes(), fileName, chooserTitle, contentUrl)
         }.getOrElse { error ->
             Logger.e(TAG, "Could not generate/share story video: ${error.message}")
-            false
+            // Fallback to image share so the user is never left without a share sheet
+            shareImage(
+                bytes = cardImageBytes,
+                fileName = fileName.replace(".mp4", ".png"),
+                chooserTitle = chooserTitle,
+                mimeType = MIME_PNG,
+                contentUrl = contentUrl,
+            )
         }
     }

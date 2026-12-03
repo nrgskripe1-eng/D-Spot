@@ -1767,11 +1767,6 @@ fun SettingScreen(
         item(key = "listening_history") {
             if (showListeningHistory) SettingGroup(title = stringResource(Res.string.listening_history)) {
                 SettingItem(
-                    title = stringResource(Res.string.local_tracking_title),
-                    subtitle = stringResource(Res.string.local_tracking_description),
-                    switch = (localTrackingEnabled to { viewModel.setLocalTrackingEnabled(it) }),
-                )
-                SettingItem(
                     title = stringResource(Res.string.clear_listening_history),
                     subtitle = stringResource(Res.string.clear_listening_history_description),
                     onClick = {

@@ -174,13 +174,33 @@ fun DesktopFloatingPlayerBar(
     ) {
         // ── Bar surface ────────────────────────────────────────────────────────
         val barShape = RoundedCornerShape(14.dp)
+        val glassBgBrush =
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                colors =
+                    listOf(
+                        Color(0xCC26262B),
+                        Color(0xD916161A),
+                    ),
+            )
+        val glassBorderBrush =
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                colors =
+                    listOf(
+                        Color.White.copy(alpha = 0.22f),
+                        Color.White.copy(alpha = 0.06f),
+                    ),
+            )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .shadow(elevation = 10.dp, shape = barShape, clip = false)
+                .shadow(elevation = 12.dp, shape = barShape, clip = false)
                 .clip(barShape)
-                .background(FpBar)
-                .border(1.dp, FpBorder, barShape),
+                .background(glassBgBrush)
+                .border(1.dp, glassBorderBrush, barShape)
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                ) {},
         ) {
             // Main row — clip = true (inner top row)
             Box(

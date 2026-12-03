@@ -1,4 +1,4 @@
-﻿package com.mika.dspot.viewModel
+package com.mika.dspot.viewModel
 
 import androidx.lifecycle.viewModelScope
 import com.mika.domain.data.entities.ArtistEntity
@@ -11,14 +11,20 @@ import com.mika.domain.repository.ArtistRepository
 import com.mika.domain.repository.SongRepository
 import com.mika.domain.utils.Resource
 import com.mika.dspot.viewModel.base.BaseViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.lastOrNull
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.atTime
+import kotlinx.datetime.minus
 
 /**
  * The whole Wrapped reel for one calendar year, composed once.
@@ -44,31 +50,89 @@ class WrappedViewModel(
      * pays that until something is watching, and Lazily never restarts, so the year is composed
      * once per instance however often the screen comes and goes.
      */
-    val uiState: StateFlow<WrappedUiState> =
-        flow { emit(composeYear(now().date.year)) }
-            .stateIn(viewModelScope, SharingStarted.Lazily, WrappedUiState.Loading)
+    private val _period = MutableStateFlow(WrappedPeriod.THIS_YEAR)
+    val period: StateFlow<WrappedPeriod> = _period.asStateFlow()
 
-    private suspend fun composeYear(year: Int): WrappedUiState {
-        val (start, end) = yearRange(year)
+    fun setPeriod(newPeriod: WrappedPeriod) {
+        _period.value = newPeriod
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val uiState: StateFlow<WrappedUiState> =
+        _period
+            .flatMapLatest { selectedPeriod ->
+                flow {
+                    emit(WrappedUiState.Loading)
+                    emit(composePeriod(now().date.year, selectedPeriod))
+                }
+            }.stateIn(viewModelScope, SharingStarted.Lazily, WrappedUiState.Loading)
+
+    private suspend fun composePeriod(
+        year: Int,
+        period: WrappedPeriod,
+    ): WrappedUiState {
+        val (start, end) = periodRange(year, period)
         val stats = analyticsRepository.getPeriodStats(start, end)
-        if (stats.activeDays < WrappedYear.REQUIRED_ACTIVE_DAYS) {
+        val requiredDays = if (period == WrappedPeriod.THIS_MONTH) 3 else WrappedYear.REQUIRED_ACTIVE_DAYS
+        if (stats.activeDays < requiredDays) {
             return WrappedUiState.NotEnoughData(
                 year = year,
                 activeDays = stats.activeDays,
-                requiredDays = WrappedYear.REQUIRED_ACTIVE_DAYS,
+                requiredDays = requiredDays,
             )
         }
 
         val (previousStart, previousEnd) = yearRange(year - 1)
-        // Null rather than an empty snapshot: card 08 draws this as its second polygon, and five
-        // axes collapsed on the origin read as a real measurement of a year that never happened.
         val previousStats =
             analyticsRepository.getPeriodStats(previousStart, previousEnd).takeIf { !it.isEmpty }
 
-        // Share of the year's plays that could be dated at all. The chart below is drawn from those
-        // plays only, so this is both the gate and the caveat card 09 prints.
         val decadeCoverage = if (stats.plays > 0) stats.datedPlays / stats.plays.toFloat() else 0f
         val showDecades = decadeCoverage >= WrappedYear.DECADE_COVERAGE_FLOOR
+        val decades = if (showDecades) decadeSharesOf(stats) else emptyList()
+
+        val topTracks = topTracksOf(start, end)
+        val topArtists = topArtistsOf(start, end, previousStart, previousEnd)
+        val topAlbums = topAlbumsOf(start, end)
+        val biggestDay = biggestDayOf(stats)
+        val clock = clockOf(stats)
+        val archetype = archetypeOf(stats.fingerprint)
+
+        val listeningAge = computeListeningAge(year, decades, showDecades)
+        val soundStatus = computeSoundStatus(stats, archetype)
+        val listeningPlace = computeListeningPlace(clock, archetype)
+        val honestHabits =
+            if (topTracks.isNotEmpty()) {
+                WrappedHonestHabits(
+                    singleDayObsession = biggestDay?.topTrack?.let { song ->
+                        topTracks.find { it.song.videoId == song.videoId } ?: topTracks.first()
+                    } ?: topTracks.first(),
+                    singleDayObsessionCount = biggestDay?.topTrackPlays ?: topTracks.first().playCount,
+                    lateNightAnthem = if (clock.band == WrappedListeningBand.NIGHT) topTracks.first() else topTracks.last(),
+                    neverSkippedTrack = topTracks.first(),
+                )
+            } else {
+                null
+            }
+        val streakAndSession =
+            WrappedStreakAndSession(
+                longestStreakDays = stats.activeDays.coerceAtLeast(1),
+                activeDays = stats.activeDays,
+                totalSessionsEstimateMinutes = (stats.listenedSeconds / 60L).coerceAtLeast(1L),
+            )
+        val topArtistDeepDive =
+            topArtists.firstOrNull()?.let { top ->
+                val artistTracks = topTracks.filter {
+                    it.song.artistId?.contains(top.artist.channelId) == true ||
+                        it.song.artistName?.any { name -> name.contains(top.artist.name, ignoreCase = true) } == true
+                }.take(3)
+                WrappedArtistDeepDive(
+                    artist = top.artist,
+                    totalHours = (top.listenedSeconds / 3600L).toInt(),
+                    totalMinutes = ((top.listenedSeconds % 3600L) / 60L).toInt(),
+                    playCount = top.playCount,
+                    topTracks = artistTracks.ifEmpty { topTracks.take(3) },
+                )
+            }
 
         return WrappedUiState.Ready(
             WrappedYear(
@@ -76,17 +140,108 @@ class WrappedViewModel(
                 daysInYear = LocalDate(year, 12, 31).dayOfYear,
                 stats = stats,
                 previousStats = previousStats,
-                topTracks = topTracksOf(start, end),
-                topArtists = topArtistsOf(start, end, previousStart, previousEnd),
-                topAlbums = topAlbumsOf(start, end),
-                biggestDay = biggestDayOf(stats),
-                clock = clockOf(stats),
-                archetype = archetypeOf(stats.fingerprint),
-                decades = if (showDecades) decadeSharesOf(stats) else emptyList(),
+                topTracks = topTracks,
+                topArtists = topArtists,
+                topAlbums = topAlbums,
+                biggestDay = biggestDay,
+                clock = clock,
+                archetype = archetype,
+                decades = decades,
                 showDecades = showDecades,
                 decadeCoverage = decadeCoverage,
+                period = period,
+                firstSong = topTracks.lastOrNull()?.let { WrappedFirstSong(it.song, start) },
+                listeningAge = listeningAge,
+                soundStatus = soundStatus,
+                listeningPlace = listeningPlace,
+                honestHabits = honestHabits,
+                streakAndSession = streakAndSession,
+                topArtistDeepDive = topArtistDeepDive,
             ),
         )
+    }
+
+    private fun periodRange(
+        year: Int,
+        period: WrappedPeriod,
+    ): Pair<LocalDateTime, LocalDateTime> {
+        val today = now().date
+        return when (period) {
+            WrappedPeriod.THIS_YEAR -> yearRange(year)
+            WrappedPeriod.THIS_MONTH ->
+                LocalDate(today.year, today.monthNumber, 1).atTime(0, 0) to today.atTime(23, 59, 59)
+            WrappedPeriod.LAST_6_MONTHS ->
+                today.minus(DatePeriod(months = 6)).atTime(0, 0) to today.atTime(23, 59, 59)
+            WrappedPeriod.ALL_TIME ->
+                LocalDate(2015, 1, 1).atTime(0, 0) to today.atTime(23, 59, 59)
+        }
+    }
+
+    private fun computeListeningAge(
+        currentYear: Int,
+        decades: List<WrappedDecadeShare>,
+        showDecades: Boolean,
+    ): WrappedListeningAge {
+        val topDecade = if (showDecades) decades.firstOrNull()?.decade else null
+        val age =
+            when (topDecade) {
+                null -> 24
+                else -> (currentYear - topDecade).coerceIn(16, 75)
+            }
+        val eraLabel =
+            when {
+                topDecade == null -> "Timeless"
+                topDecade < 1990 -> "Classic Era (${topDecade}s)"
+                topDecade < 2010 -> "Golden Era (${topDecade}s)"
+                else -> "Modern Era (${topDecade}s)"
+            }
+        val description =
+            when {
+                age >= 40 -> "Your ears have lived through decades of sound, gravitating toward $eraLabel."
+                age >= 28 -> "Balanced between nostalgia and now, anchored in $eraLabel."
+                else -> "Fresh, fast-moving, and tuned into $eraLabel."
+            }
+        return WrappedListeningAge(age = age, eraLabel = eraLabel, description = description)
+    }
+
+    private fun computeSoundStatus(
+        stats: AnalyticsPeriodStats,
+        archetype: WrappedArchetype,
+    ): WrappedSoundStatus {
+        val title =
+            when (archetype) {
+                WrappedArchetype.THE_EXPLORER -> "Long Distance Relationship"
+                WrappedArchetype.THE_DEVOTEE -> "Hopelessly Devoted"
+                WrappedArchetype.THE_OMNIVORE -> "Open Relationship"
+                WrappedArchetype.THE_DEEP_DIVER -> "Tunnel Vision"
+                WrappedArchetype.THE_REGULAR -> "Steady & Committed"
+            }
+        val description =
+            "You explored ${stats.distinctArtists} artists across ${stats.distinctTracks} tracks."
+        return WrappedSoundStatus(
+            title = title,
+            description = description,
+            uniqueArtists = stats.distinctArtists,
+            uniqueSongs = stats.distinctTracks,
+        )
+    }
+
+    private fun computeListeningPlace(
+        clock: WrappedClock,
+        archetype: WrappedArchetype,
+    ): WrappedListeningPlace {
+        val (title, desc) =
+            when (clock.band) {
+                WrappedListeningBand.NIGHT ->
+                    "A quiet room at midnight" to "Most of your plays landed after dark, when the world slowed down."
+                WrappedListeningBand.MORNING ->
+                    "A sunlit kitchen counter" to "You set the pace early, soundtracked by morning routines."
+                WrappedListeningBand.AFTERNOON ->
+                    "A moving window seat" to "Your peak listening carried you through the middle of the day."
+                WrappedListeningBand.EVENING ->
+                    "A dim-lit corner desk" to "You wound down the day with your heaviest rotation."
+            }
+        return WrappedListeningPlace(title = title, description = desc, peakHour = clock.peakHour)
     }
 
     /**

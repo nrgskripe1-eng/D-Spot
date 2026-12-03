@@ -1,4 +1,4 @@
-﻿package com.mika.dspot.ui.screen.home.wrapped
+package com.mika.dspot.ui.screen.home.wrapped
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -75,14 +75,24 @@ import com.mika.dspot.ui.screen.home.wrapped.cards.WrappedClockCard
 import com.mika.dspot.ui.screen.home.wrapped.cards.WrappedDecadesCard
 import com.mika.dspot.ui.screen.home.wrapped.cards.WrappedEyebrow
 import com.mika.dspot.ui.screen.home.wrapped.cards.WrappedMinutesCard
+import com.mika.dspot.ui.screen.home.wrapped.cards.WrappedFirstSongCard
+import com.mika.dspot.ui.screen.home.wrapped.cards.WrappedHonestHabitsCard
+import com.mika.dspot.ui.screen.home.wrapped.cards.WrappedListeningAgeCard
+import com.mika.dspot.ui.screen.home.wrapped.cards.WrappedListeningPlaceCard
+import com.mika.dspot.ui.screen.home.wrapped.cards.WrappedMusicalSelfCard
 import com.mika.dspot.ui.screen.home.wrapped.cards.WrappedOpeningCard
 import com.mika.dspot.ui.screen.home.wrapped.cards.WrappedShareCard
+import com.mika.dspot.ui.screen.home.wrapped.cards.WrappedSoundStatusCard
+import com.mika.dspot.ui.screen.home.wrapped.cards.WrappedStreakCard
 import com.mika.dspot.ui.screen.home.wrapped.cards.WrappedTopAlbumsCard
+import com.mika.dspot.ui.screen.home.wrapped.cards.WrappedTopArtistDeepDiveCard
 import com.mika.dspot.ui.screen.home.wrapped.cards.WrappedTopArtistsCard
 import com.mika.dspot.ui.screen.home.wrapped.cards.WrappedTopTracksCard
 import com.mika.dspot.ui.screen.home.wrapped.cards.WrappedTypeCard
 import com.mika.dspot.ui.theme.seed
 import com.mika.dspot.viewModel.WrappedCard
+import com.mika.dspot.viewModel.WrappedPeriod
+import com.mika.dspot.viewModel.WrappedShareTheme
 import com.mika.dspot.viewModel.WrappedUiState
 import com.mika.dspot.viewModel.WrappedViewModel
 import com.mika.dspot.viewModel.WrappedYear
@@ -155,6 +165,8 @@ fun WrappedScreen(
                 is WrappedUiState.Ready ->
                     WrappedReel(
                         wrapped = current.wrapped,
+                        selectedPeriod = current.wrapped.period,
+                        onSelectPeriod = { wrappedViewModel.setPeriod(it) },
                         onClose = { navController.navigateUp() },
                     )
             }
@@ -228,11 +240,14 @@ private fun WrappedTheme(
 @Composable
 private fun WrappedReel(
     wrapped: WrappedYear,
+    selectedPeriod: WrappedPeriod,
+    onSelectPeriod: (WrappedPeriod) -> Unit,
     onClose: () -> Unit,
 ) {
     val cards = remember(wrapped) { wrapped.cards }
     val pagerState = rememberPagerState(pageCount = { cards.size })
     val scope = rememberCoroutineScope()
+    var shareTheme by remember { mutableStateOf(WrappedShareTheme.DARK_INK) }
 
     val page = pagerState.currentPage
     val isShareCard = cards[page] == WrappedCard.SHARE
@@ -424,12 +439,19 @@ private fun WrappedCardSlot(
 
     when (card) {
         WrappedCard.OPENING -> WrappedOpeningCard(wrapped = wrapped, modifier = slot)
+        WrappedCard.FIRST_SONG -> wrapped.firstSong?.let { Box(slot) { WrappedFirstSongCard(it) } }
         WrappedCard.MINUTES -> WrappedMinutesCard(wrapped = wrapped, modifier = slot)
+        WrappedCard.LISTENING_AGE -> wrapped.listeningAge?.let { Box(slot) { WrappedListeningAgeCard(it) } }
         WrappedCard.TOP_TRACKS -> WrappedTopTracksCard(wrapped = wrapped, modifier = slot)
         WrappedCard.TOP_ARTISTS -> WrappedTopArtistsCard(wrapped = wrapped, modifier = slot)
+        WrappedCard.TOP_ARTIST_DEEP_DIVE -> wrapped.topArtistDeepDive?.let { Box(slot) { WrappedTopArtistDeepDiveCard(it) } }
         WrappedCard.TOP_ALBUMS -> WrappedTopAlbumsCard(wrapped = wrapped, modifier = slot)
+        WrappedCard.SOUND_STATUS -> wrapped.soundStatus?.let { Box(slot) { WrappedSoundStatusCard(it) } }
         WrappedCard.CLOCK -> WrappedClockCard(wrapped = wrapped, modifier = slot)
+        WrappedCard.LISTENING_PLACE -> wrapped.listeningPlace?.let { Box(slot) { WrappedListeningPlaceCard(it) } }
         WrappedCard.BIGGEST_DAY -> WrappedBiggestDayCard(wrapped = wrapped, modifier = slot)
+        WrappedCard.HONEST_HABITS -> wrapped.honestHabits?.let { Box(slot) { WrappedHonestHabitsCard(it) } }
+        WrappedCard.STREAK -> wrapped.streakAndSession?.let { Box(slot) { WrappedStreakCard(it) } }
         WrappedCard.TYPE -> WrappedTypeCard(wrapped = wrapped, modifier = slot)
         WrappedCard.DECADES -> WrappedDecadesCard(wrapped = wrapped, modifier = slot)
         WrappedCard.SHARE ->
@@ -440,6 +462,15 @@ private fun WrappedCardSlot(
                 modifier = slot,
                 posterModifier = capture,
             )
+        WrappedCard.MUSICAL_SELF ->
+            Box(slot) {
+                WrappedMusicalSelfCard(
+                    avatarUrl = wrapped.topArtists.firstOrNull()?.artist?.thumbnails,
+                    listeningAge = wrapped.listeningAge,
+                    soundStatus = wrapped.soundStatus,
+                    listeningPlace = wrapped.listeningPlace,
+                )
+            }
     }
 }
 

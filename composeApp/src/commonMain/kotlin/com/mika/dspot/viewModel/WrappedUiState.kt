@@ -1,10 +1,18 @@
-﻿package com.mika.dspot.viewModel
+package com.mika.dspot.viewModel
 
 import com.mika.domain.data.entities.AlbumEntity
 import com.mika.domain.data.entities.ArtistEntity
 import com.mika.domain.data.entities.SongEntity
 import com.mika.domain.data.model.analytics.AnalyticsPeriodStats
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+
+enum class WrappedPeriod(val label: String) {
+    THIS_YEAR("This Year"),
+    THIS_MONTH("This Month"),
+    LAST_6_MONTHS("Last 6 Months"),
+    ALL_TIME("All Time"),
+}
 
 /**
  * Everything the Wrapped reel shows, resolved once, before the first card is drawn.
@@ -66,12 +74,27 @@ data class WrappedYear(
     val showDecades: Boolean,
     /** Share of plays whose album carried a usable year, 0..1. Printed on card 09 as a caveat. */
     val decadeCoverage: Float,
+    val period: WrappedPeriod = WrappedPeriod.THIS_YEAR,
+    val firstSong: WrappedFirstSong? = null,
+    val listeningAge: WrappedListeningAge? = null,
+    val soundStatus: WrappedSoundStatus? = null,
+    val listeningPlace: WrappedListeningPlace? = null,
+    val honestHabits: WrappedHonestHabits? = null,
+    val streakAndSession: WrappedStreakAndSession? = null,
+    val topArtistDeepDive: WrappedArtistDeepDive? = null,
 ) {
     /** The reel's cards, in order, with the ones this year cannot fill already dropped. */
     val cards: List<WrappedCard>
         get() =
             WrappedCard.entries.filter { card ->
                 when (card) {
+                    WrappedCard.FIRST_SONG -> firstSong != null
+                    WrappedCard.LISTENING_AGE -> listeningAge != null
+                    WrappedCard.SOUND_STATUS -> soundStatus != null
+                    WrappedCard.LISTENING_PLACE -> listeningPlace != null
+                    WrappedCard.HONEST_HABITS -> honestHabits != null
+                    WrappedCard.STREAK -> streakAndSession != null
+                    WrappedCard.TOP_ARTIST_DEEP_DIVE -> topArtistDeepDive != null
                     WrappedCard.DECADES -> showDecades
                     WrappedCard.TOP_ALBUMS -> topAlbums.isNotEmpty()
                     WrappedCard.TOP_TRACKS -> topTracks.isNotEmpty()
@@ -93,15 +116,23 @@ data class WrappedYear(
 /** The reel, in order. Declaration order IS the running order. */
 enum class WrappedCard {
     OPENING,
+    FIRST_SONG,
     MINUTES,
+    LISTENING_AGE,
     TOP_TRACKS,
     TOP_ARTISTS,
+    TOP_ARTIST_DEEP_DIVE,
     TOP_ALBUMS,
+    SOUND_STATUS,
     CLOCK,
+    LISTENING_PLACE,
     BIGGEST_DAY,
+    HONEST_HABITS,
+    STREAK,
     TYPE,
     DECADES,
     SHARE,
+    MUSICAL_SELF,
 }
 
 data class WrappedTrack(
@@ -188,6 +219,56 @@ enum class WrappedArchetype {
 
     /** replay — the same songs, again. */
     THE_DEEP_DIVER,
+}
+
+data class WrappedFirstSong(
+    val song: SongEntity,
+    val timestamp: LocalDateTime,
+)
+
+data class WrappedListeningAge(
+    val age: Int,
+    val eraLabel: String,
+    val description: String,
+)
+
+data class WrappedSoundStatus(
+    val title: String,
+    val description: String,
+    val uniqueArtists: Int,
+    val uniqueSongs: Int,
+)
+
+data class WrappedListeningPlace(
+    val title: String,
+    val description: String,
+    val peakHour: Int,
+)
+
+data class WrappedHonestHabits(
+    val singleDayObsession: WrappedTrack?,
+    val singleDayObsessionCount: Int,
+    val lateNightAnthem: WrappedTrack?,
+    val neverSkippedTrack: WrappedTrack?,
+)
+
+data class WrappedStreakAndSession(
+    val longestStreakDays: Int,
+    val activeDays: Int,
+    val totalSessionsEstimateMinutes: Long,
+)
+
+data class WrappedArtistDeepDive(
+    val artist: ArtistEntity,
+    val totalHours: Int,
+    val totalMinutes: Int,
+    val playCount: Int,
+    val topTracks: List<WrappedTrack>,
+)
+
+enum class WrappedShareTheme {
+    DARK_INK,
+    LIGHT_PAPER,
 }
 
 data class WrappedDecadeShare(
