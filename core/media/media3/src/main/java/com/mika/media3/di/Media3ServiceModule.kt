@@ -247,9 +247,33 @@ private fun provideResolvingDataSourceFactory(
     context: Context,
 ): DataSource.Factory {
     val chunkLength = 10 * 512 * 1024L
-    return ResolvingDataSource.Factory(
-        androidx.media3.datasource.DefaultDataSource.Factory(context, cacheDataSourceFactory),
-    ) { dataSpec ->
+    val fileOrCacheFactory =
+        DataSource.Factory {
+            val cacheDs = cacheDataSourceFactory.createDataSource()
+            val fileDs = androidx.media3.datasource.FileDataSource()
+            var activeDs: DataSource = cacheDs
+            object : DataSource {
+                override fun addTransferListener(transferListener: androidx.media3.datasource.TransferListener) {
+                    cacheDs.addTransferListener(transferListener)
+                    fileDs.addTransferListener(transferListener)
+                }
+
+                override fun open(dataSpec: androidx.media3.datasource.DataSpec): Long {
+                    activeDs = if (dataSpec.uri.scheme == "file") fileDs else cacheDs
+                    return activeDs.open(dataSpec)
+                }
+
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+                    activeDs.read(buffer, offset, length)
+
+                override fun getUri(): android.net.Uri? = activeDs.uri
+
+                override fun close() {
+                    activeDs.close()
+                }
+            }
+        }
+    return ResolvingDataSource.Factory(fileOrCacheFactory) { dataSpec ->
         val mediaId = dataSpec.key ?: error("No media id")
         val videoId = mediaId.removePrefix(MERGING_DATA_TYPE.VIDEO)
         // A live broadcast reached a progressive source that was built before it was known to be
