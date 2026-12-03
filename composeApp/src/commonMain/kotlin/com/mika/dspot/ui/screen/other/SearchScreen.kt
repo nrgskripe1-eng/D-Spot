@@ -579,7 +579,7 @@ fun SearchScreen(
                                     }
                                 }
                             }
-                            items(searchHistory) { historyItem ->
+                            items(searchHistory, key = { it }) { historyItem ->
                                 Row(
                                     modifier =
                                         Modifier
@@ -1223,6 +1223,19 @@ fun SearchScreen(
                                 text = stringResource(id.toStringRes()),
                             ) {
                                 searchViewModel.setSearchType(id)
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        var sourceFilter by remember { mutableStateOf("All") }
+                        listOf("All", "YouTube", "SoundCloud").forEach { source ->
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Chip(
+                                isAnimated = false,
+                                isSelected = sourceFilter == source,
+                                text = source,
+                            ) {
+                                sourceFilter = source
                             }
                             Spacer(modifier = Modifier.width(4.dp))
                         }

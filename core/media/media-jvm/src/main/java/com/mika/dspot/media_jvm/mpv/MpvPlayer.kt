@@ -1,4 +1,4 @@
-﻿package com.mika.dspot.media_jvm.mpv
+package com.mika.dspot.media_jvm.mpv
 
 import com.mika.domain.data.player.AudioEffects
 import com.mika.logger.Logger
@@ -179,7 +179,7 @@ class MpvPlayer private constructor(
          */
         fun create(
             audioOnly: Boolean = true,
-            networkCacheSeconds: Int = 10,
+            networkCacheSeconds: Int = 2,
             liveStream: Boolean = false,
         ): MpvPlayer? {
             val lib = MpvLibrary.INSTANCE ?: return null
@@ -274,14 +274,18 @@ class MpvPlayer private constructor(
             // VLC "--network-caching=10000" / ":network-caching=15000".
             option("cache", "yes")
             option("cache-secs", networkCacheSeconds.toString())
+            // Fast keyframe-aligned seek + audio-locked A/V sync so music video seeking
+            // resumes immediately without decoding intermediate frames or drifting out of sync.
+            option("hr-seek", "no")
+            option("video-sync", "audio")
 
             // cache-secs alone is only a target; the hard ceiling is demuxer-max-bytes, whose
             // default is 150 MB forward plus a back-buffer. Two handles exist at once during a
             // crossfade, so the default lets the demuxer alone account for several hundred MB of
             // resident memory. 32 MB covers cache-secs of audio comfortably — a 320 kbps stream
             // is 2.4 MB per minute — and mpv simply refills more often if it ever runs short.
-            option("demuxer-max-bytes", (32 * 1024 * 1024).toString())
-            option("demuxer-max-back-bytes", (8 * 1024 * 1024).toString())
+            option("demuxer-max-bytes", (128 * 1024 * 1024).toString())
+            option("demuxer-max-back-bytes", (64 * 1024 * 1024).toString())
 
             // VLC ":http-reconnect".
             //

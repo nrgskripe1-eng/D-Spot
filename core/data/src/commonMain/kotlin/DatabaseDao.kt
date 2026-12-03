@@ -1,4 +1,4 @@
-﻿import androidx.room.Dao
+import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.OnConflictStrategy.Companion.REPLACE
@@ -135,6 +135,21 @@ interface DatabaseDao {
                     false to 0
                 } else {
                     true to shouldContinuePlaylist.second + 100
+                }
+        }
+        var shouldContinueLocalPlaylist = true to 0
+        while (shouldContinueLocalPlaylist.first) {
+            val fetched =
+                getDownloadedLocalPlaylists(
+                    limit = 100,
+                    offset = shouldContinueLocalPlaylist.second,
+                )
+            a.addAll(fetched)
+            shouldContinueLocalPlaylist =
+                if (fetched.size < 100) {
+                    false to 0
+                } else {
+                    true to shouldContinueLocalPlaylist.second + 100
                 }
         }
         val sortedList =
@@ -538,7 +553,7 @@ interface DatabaseDao {
         downloadedAt: LocalDateTime? = if (downloadState == 3) now() else null,
     )
 
-    @Query("SELECT * FROM album WHERE downloadState = 3 ORDER BY downloadedAt DESC LIMIT :limit OFFSET :offset")
+    @Query("SELECT * FROM album WHERE downloadState IN (2, 3) ORDER BY downloadedAt DESC LIMIT :limit OFFSET :offset")
     suspend fun getDownloadedAlbums(
         limit: Int,
         offset: Int,
@@ -592,7 +607,7 @@ interface DatabaseDao {
         downloadedAt: LocalDateTime? = if (downloadState == 3) now() else null,
     )
 
-    @Query("SELECT * FROM playlist WHERE downloadState = 3 ORDER BY downloadedAt DESC LIMIT :limit OFFSET :offset")
+    @Query("SELECT * FROM playlist WHERE downloadState IN (2, 3) ORDER BY downloadedAt DESC LIMIT :limit OFFSET :offset")
     suspend fun getDownloadedPlaylists(
         limit: Int,
         offset: Int,
@@ -693,7 +708,7 @@ interface DatabaseDao {
         downloadedAt: LocalDateTime? = if (downloadState == 3) now() else null,
     )
 
-    @Query("SELECT * FROM local_playlist WHERE downloadState = 3 ORDER BY downloadedAt DESC LIMIT :limit OFFSET :offset")
+    @Query("SELECT * FROM local_playlist WHERE downloadState IN (2, 3) ORDER BY downloadedAt DESC LIMIT :limit OFFSET :offset")
     suspend fun getDownloadedLocalPlaylists(
         limit: Int,
         offset: Int,
