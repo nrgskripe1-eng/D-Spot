@@ -1,10 +1,11 @@
 package com.mika.dspot.expect
 
+import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
-import com.mika.dspot.PlatformContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.koin.mp.KoinPlatform.getKoin
 import java.io.File
 
 actual suspend fun shareWrappedStoryVideo(
@@ -15,14 +16,14 @@ actual suspend fun shareWrappedStoryVideo(
     fileName: String,
 ): Boolean =
     withContext(Dispatchers.IO) {
-        val context = PlatformContext.get() ?: return@withContext false
+        val context: Context = getKoin().get()
         val cacheDir = File(context.cacheDir, "wrapped_stories").apply { mkdirs() }
         val outImage = File(cacheDir, "$fileName.png").apply { writeBytes(imagePngBytes) }
 
         val uri =
             FileProvider.getUriForFile(
                 context,
-                "${context.packageName}.fileprovider",
+                "${context.packageName}.FileProvider",
                 outImage,
             )
         val intent =
