@@ -198,6 +198,7 @@ fun SearchScreen(
     val focusRequester = remember { FocusRequester() }
 
     var isFocused by rememberSaveable { mutableStateOf(false) }
+    var sourceFilter by rememberSaveable { mutableStateOf("All") }
 
     val isSearchPanelVisible =
         searchUIType == SearchUIType.SEARCH_HISTORY || searchUIType == SearchUIType.SEARCH_SUGGESTIONS
@@ -808,7 +809,7 @@ fun SearchScreen(
                                         // Success state with results
                                         Column(modifier = Modifier.fillMaxSize()) {
                                             // Search Results List
-                                            val currentResults =
+                                            val rawResults =
                                                 when (searchScreenState.searchType) {
                                                     SearchType.ALL -> searchScreenState.searchAllResult
                                                     SearchType.SONGS -> searchScreenState.searchSongsResult
@@ -818,6 +819,14 @@ fun SearchScreen(
                                                     SearchType.PLAYLISTS -> searchScreenState.searchPlaylistsResult
                                                     SearchType.FEATURED_PLAYLISTS -> searchScreenState.searchFeaturedPlaylistsResult
                                                     SearchType.PODCASTS -> searchScreenState.searchPodcastsResult
+                                                }
+                                            val currentResults =
+                                                remember(rawResults, sourceFilter) {
+                                                    when (sourceFilter) {
+                                                        "YouTube" -> rawResults.filter { !isSoundCloudResult(it) }
+                                                        "SoundCloud" -> rawResults.filter { isSoundCloudResult(it) }
+                                                        else -> rawResults
+                                                    }
                                                 }
 
                                             Crossfade(targetState = currentResults.isNotEmpty()) {
@@ -832,7 +841,22 @@ fun SearchScreen(
                                                             ),
                                                         state = resultsState,
                                                     ) {
-                                                        items(currentResults) { result ->
+                                                        items(
+                                                            items = currentResults,
+                                                            key = { result ->
+                                                                val id =
+                                                                    when (result) {
+                                                                        is SongsResult -> result.videoId
+                                                                        is VideosResult -> result.videoId
+                                                                        is AlbumsResult -> result.browseId
+                                                                        is ArtistsResult -> result.browseId
+                                                                        is PlaylistsResult -> result.browseId
+                                                                        else -> result.hashCode().toString()
+                                                                    }
+                                                                "${result::class.simpleName}_$id"
+                                                            },
+                                                            contentType = { result -> result::class.simpleName },
+                                                        ) { result ->
                                                             when (result) {
                                                                 is SongsResult -> {
                                                                     SongFullWidthItems(
@@ -1227,7 +1251,6 @@ fun SearchScreen(
                             Spacer(modifier = Modifier.width(4.dp))
                         }
                         Spacer(modifier = Modifier.width(12.dp))
-                        var sourceFilter by remember { mutableStateOf("All") }
                         listOf("All", "YouTube", "SoundCloud").forEach { source ->
                             Spacer(modifier = Modifier.width(4.dp))
                             Chip(
@@ -1245,6 +1268,16 @@ fun SearchScreen(
         }
     }
 }
+
+private fun isSoundCloudResult(item: SearchResultType): Boolean =
+    when (item) {
+        is SongsResult -> item.videoId.startsWith("sc_")
+        is VideosResult -> item.videoId.startsWith("sc_")
+        is AlbumsResult -> item.browseId.startsWith("sc_")
+        is ArtistsResult -> item.browseId.startsWith("sc_")
+        is PlaylistsResult -> item.browseId.startsWith("sc_")
+        else -> false
+    }
 
 @Composable
 fun SuggestItemRow(
