@@ -908,7 +908,7 @@ fun App(
                                         installDownloadedUpdate(currentState.filePath)
                                     } else {
                                         updateDownloadState = UpdateDownloadState.Downloading(0f, 0L, 0L)
-                                        val downloadUrl = "https://dspot-web.vercel.app/api/download?platform=${getDownloadPlatform()}"
+                                        val downloadUrl = "https://dspot-web.vercel.app/api/download?platform=${getDownloadPlatform()}&v=${response.tagName}"
                                         val fileName = getUpdateFileName(response.tagName)
                                         startInAppUpdate(downloadUrl, fileName) { state ->
                                             updateDownloadState = state

@@ -112,9 +112,20 @@ actual fun installDownloadedUpdate(filePath: String) {
         val os = System.getProperty("os.name")?.lowercase().orEmpty()
         when {
             os.contains("windows") -> {
-                // Silent MSI install on Windows (no setup wizard)
+                // Silent MSI install on Windows, then auto-relaunch the app
                 if (file.name.endsWith(".msi", ignoreCase = true)) {
-                    ProcessBuilder("msiexec", "/i", file.absolutePath, "/qn", "/norestart").start()
+                    val currentExe = ProcessHandle.current().info().command()
+                        .orElse("C:\\Program Files\\D-Spot\\D-Spot.exe")
+                    val relaunchTarget = if (currentExe.endsWith(".exe", ignoreCase = true)) {
+                        currentExe
+                    } else {
+                        "C:\\Program Files\\D-Spot\\D-Spot.exe"
+                    }
+                    ProcessBuilder(
+                        "cmd",
+                        "/c",
+                        "msiexec /i \"${file.absolutePath}\" /qn /norestart && start \"\" \"$relaunchTarget\"",
+                    ).start()
                 } else {
                     ProcessBuilder(file.absolutePath).start()
                 }
