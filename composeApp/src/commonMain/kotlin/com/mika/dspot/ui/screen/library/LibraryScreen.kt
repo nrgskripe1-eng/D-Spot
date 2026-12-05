@@ -638,7 +638,7 @@ fun LibraryScreen(
                 Modifier
                     .horizontalScroll(chipRowState)
                     .padding(horizontal = 15.dp)
-                    .padding(bottom = 6.dp)
+                    .padding(bottom = 8.dp)
                     .background(Color.Transparent),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -673,60 +673,6 @@ fun LibraryScreen(
                 ) {
                     viewModel.setCurrentScreen(type)
                 }
-            }
-        }
-        var quickFilterQuery by rememberSaveable { mutableStateOf("") }
-        var librarySortMode by rememberSaveable { mutableStateOf("Recents") }
-        var isGridView by rememberSaveable { mutableStateOf(false) }
-        var showSortMenu by remember { mutableStateOf(false) }
-        val sortOptions = listOf("Recents", "Recently Added", "Alphabetical", "Creator")
-
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 15.dp)
-                    .padding(bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedTextField(
-                value = quickFilterQuery,
-                onValueChange = { quickFilterQuery = it },
-                placeholder = { Text("Filter library...", style = typo().bodySmall) },
-                singleLine = true,
-                modifier = Modifier.weight(1f).height(42.dp),
-                shape = RoundedCornerShape(20.dp),
-            )
-            Box {
-                Chip(
-                    isAnimated = false,
-                    isSelected = showSortMenu,
-                    text = "Sort: $librarySortMode",
-                ) {
-                    showSortMenu = true
-                }
-                androidx.compose.material3.DropdownMenu(
-                    expanded = showSortMenu,
-                    onDismissRequest = { showSortMenu = false },
-                ) {
-                    sortOptions.forEach { option ->
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text(option) },
-                            onClick = {
-                                librarySortMode = option
-                                showSortMenu = false
-                            },
-                        )
-                    }
-                }
-            }
-            Chip(
-                isAnimated = false,
-                isSelected = isGridView,
-                text = if (isGridView) "Grid" else "List",
-            ) {
-                isGridView = !isGridView
             }
         }
         if (showSelectionSheet) {
