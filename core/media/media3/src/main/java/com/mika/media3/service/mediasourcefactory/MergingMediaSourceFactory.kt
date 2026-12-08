@@ -45,7 +45,13 @@ internal class MergingMediaSourceFactory(
     override fun getSupportedTypes(): IntArray = defaultMediaSourceFactory.supportedTypes
 
     override fun createMediaSource(mediaItem: MediaItem): MediaSource {
-        if (LiveStreamRegistry.isLive(mediaItem.mediaId) || LiveStreamRegistry.isHlsOnly(mediaItem.mediaId)) {
+        val hasLocalSoundCloudFile =
+            mediaItem.mediaId.startsWith("sc_") &&
+                listOf(".m4a", ".mp3", ".ts").any { ext ->
+                    val f = java.io.File(java.io.File(context.filesDir, "sc_downloads"), "${mediaItem.mediaId}$ext")
+                    f.exists() && f.length() > 0L
+                }
+        if (!hasLocalSoundCloudFile && (LiveStreamRegistry.isLive(mediaItem.mediaId) || LiveStreamRegistry.isHlsOnly(mediaItem.mediaId))) {
             // One HLS playlist carrying audio and video together: no merge, and none of the
             // progressive resolver's caching or chunking.
             Logger.w("Merging Media Source", "${mediaItem.mediaId} is live; building an HLS source")

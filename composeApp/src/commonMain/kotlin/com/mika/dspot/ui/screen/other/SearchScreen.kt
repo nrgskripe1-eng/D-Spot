@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -841,9 +842,9 @@ fun SearchScreen(
                                                             ),
                                                         state = resultsState,
                                                     ) {
-                                                        items(
+                                                        itemsIndexed(
                                                             items = currentResults,
-                                                            key = { result ->
+                                                            key = { index, result ->
                                                                 val id =
                                                                     when (result) {
                                                                         is SongsResult -> result.videoId
@@ -853,10 +854,10 @@ fun SearchScreen(
                                                                         is PlaylistsResult -> result.browseId
                                                                         else -> result.hashCode().toString()
                                                                     }
-                                                                "${result::class.simpleName}_$id"
+                                                                "${result::class.simpleName}_${id}_$index"
                                                             },
-                                                            contentType = { result -> result::class.simpleName },
-                                                        ) { result ->
+                                                            contentType = { _, result -> result::class.simpleName },
+                                                        ) { _, result ->
                                                             when (result) {
                                                                 is SongsResult -> {
                                                                     SongFullWidthItems(

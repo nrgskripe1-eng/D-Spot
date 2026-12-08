@@ -138,6 +138,8 @@ fun SongFullWidthItems(
     modifier: Modifier,
     rightView: @Composable (() -> Unit)? = null,
     forceDark: Boolean = LocalForceDarkText.current,
+    accentColor: Color = seed,
+    leadingContent: (@Composable () -> Unit)? = null,
 ) {
     val contentColor = if (forceDark) Color.White else MaterialTheme.colorScheme.onSurface
     val subtitleColor = if (forceDark) Color(0xC4FFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant
@@ -206,7 +208,7 @@ fun SongFullWidthItems(
                 modifier
                     .offset { IntOffset(offsetX.value.roundToInt(), 0) }
                     .background(
-                        if (isSelected) seed.copy(alpha = 0.18f) else Color.Transparent,
+                        if (isSelected) accentColor.copy(alpha = 0.18f) else Color.Transparent,
                     ).combinedClickable(
                         onClick = {
                             if (selectionMode) {
@@ -283,6 +285,7 @@ fun SongFullWidthItems(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Spacer(modifier = Modifier.width(8.dp))
+                leadingContent?.invoke()
                 AnimatedVisibility(
                     visible = selectionMode,
                     enter = fadeIn() + expandHorizontally(),
@@ -294,10 +297,10 @@ fun SongFullWidthItems(
                                 Modifier
                                     .size(20.dp)
                                     .clip(CircleShape)
-                                    .background(if (isSelected) seed else Color.Transparent)
+                                    .background(if (isSelected) accentColor else Color.Transparent)
                                     .border(
                                         width = 1.5.dp,
-                                        color = if (isSelected) seed else contentColor.copy(alpha = 0.6f),
+                                        color = if (isSelected) accentColor else contentColor.copy(alpha = 0.6f),
                                         shape = CircleShape,
                                     ),
                             contentAlignment = Alignment.Center,

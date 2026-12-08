@@ -81,6 +81,8 @@ import com.mika.dspot.extension.mouseDragScroll
 import com.mika.dspot.extension.getColorFromPalette
 import com.mika.dspot.extension.getScreenSizeInfo
 import com.mika.dspot.extension.rememberPaletteColor
+import com.mika.dspot.Platform
+import com.mika.dspot.getPlatform
 import com.mika.dspot.ui.component.AddToPlaylistModalBottomSheet
 import com.mika.dspot.ui.component.CenterLoadingBox
 import com.mika.dspot.ui.component.DescriptionView
@@ -215,6 +217,7 @@ fun AlbumScreen(
     // side-by-side header. Everything else on the page — the palette background, the row
     // dividers, the blurred top bar — is shared by both.
     val screenInfo = getScreenSizeInfo()
+    val isDesktop = getPlatform() == Platform.Desktop
     val isPortrait = screenInfo.wDP < screenInfo.hDP
     val dominantColor = uiState.colors.firstOrNull() ?: Color.Black
     // Apple Music-style page background from the artwork's dominant tone, held and faded (see UIExt.rememberPaletteColor).
@@ -436,7 +439,7 @@ fun AlbumScreen(
                                                         },
                                                         modifier =
                                                             Modifier
-                                                                .size(280.dp)
+                                                                .size(if (isDesktop) 240.dp else 280.dp)
                                                                 .clip(RoundedCornerShape(8.dp)),
                                                     )
                                                     Column(
@@ -851,6 +854,39 @@ fun AlbumScreen(
                             }
                         }
                     }
+                    if (isDesktop && uiState.listTrack.isNotEmpty()) {
+                        item(contentType = "desktop_album_track_header") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 23.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "#",
+                                    style = typo().labelMedium,
+                                    color = Color.White.copy(alpha = 0.6f),
+                                    modifier = Modifier.width(56.dp),
+                                )
+                                Text(
+                                    text = "Title / Artist",
+                                    style = typo().labelMedium,
+                                    color = Color.White.copy(alpha = 0.6f),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "Duration",
+                                    style = typo().labelMedium,
+                                    color = Color.White.copy(alpha = 0.6f),
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.width(72.dp),
+                                )
+                                Spacer(Modifier.width(48.dp))
+                            }
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 23.dp),
+                                color = Color.White.copy(alpha = 0.1f),
+                            )
+                        }
+                    }
                     items(count = uiState.trackCount, key = { index ->
                         val item = uiState.listTrack.getOrNull(index)
                         item?.videoId + "item_$index"
@@ -880,6 +916,20 @@ fun AlbumScreen(
                                     onLongClick = { selectionState.start(it) },
                                     onSelectToggle = { selectionState.toggle(it) },
                                     modifier = Modifier,
+                                    rightView =
+                                        if (isDesktop) {
+                                            {
+                                                Text(
+                                                    text = item.duration.orEmpty(),
+                                                    style = typo().bodySmall,
+                                                    color = Color.White.copy(alpha = 0.75f),
+                                                    textAlign = TextAlign.End,
+                                                    modifier = Modifier.width(72.dp),
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
                                 )
                                 if (index < uiState.trackCount - 1) {
                                     HorizontalDivider(

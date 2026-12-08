@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -102,6 +103,8 @@ import com.mika.dspot.extension.barBlurStyle
 import com.mika.dspot.extension.getColorFromPalette
 import com.mika.dspot.extension.mouseDragScroll
 import com.mika.dspot.extension.getScreenSizeInfo
+import com.mika.dspot.getPlatform
+import com.mika.dspot.Platform
 import com.mika.dspot.extension.getStringBlocking
 import com.mika.dspot.extension.hexToColorOrNull
 import com.mika.dspot.extension.rgbFactor
@@ -184,10 +187,11 @@ fun ArtistScreen(
     val artistScreenState by viewModel.artistScreenState.collectAsStateWithLifecycle()
     val isFollowed by viewModel.followed.collectAsStateWithLifecycle()
     val artistMotion by viewModel.artistMotion.collectAsStateWithLifecycle()
-    // Header plays the artist's animated artwork by default; the top-right toggle swaps it for
-    // their picture. Keyed on the channel, so opening a different artist starts as video again —
-    // keyed on a url it would not reset between two artists whose videos are both absent.
-    var showHeaderVideo by rememberSaveable(channelId) { mutableStateOf(true) }
+    val isDesktop = getPlatform() == Platform.Desktop
+    // Desktop opens on the composed artist banner. The existing toggle can still turn motion on;
+    // mobile keeps its original animated-art default. Keyed by channel so each artist gets its
+    // appropriate initial treatment.
+    var showHeaderVideo by rememberSaveable(channelId) { mutableStateOf(!isDesktop) }
     val shareTitle = stringResource(Res.string.share)
     val artistLogo by viewModel.artistLogo.collectAsStateWithLifecycle()
 
@@ -214,9 +218,8 @@ fun ArtistScreen(
         }
     }
 
-    // Apple Music-inspired immersive treatment. The header adapts to the window's aspect ratio
-    // alone, not to the platform: a portrait window keeps the square artwork frame, a landscape
-    // one (including every desktop window) uses a half-viewport-tall frame instead.
+    // The mobile header follows the window aspect ratio. Desktop uses a shorter wide banner so
+    // the artist controls and content stay visible without a phone-sized hero taking over the page.
     val screenInfo = getScreenSizeInfo()
     val isPortrait = screenInfo.wDP < screenInfo.hDP
     // Apple Music publishes no tall cut for an artist, so the square rendition fills the square
@@ -255,7 +258,13 @@ fun ArtistScreen(
     // color (hidden catalog). Falls back to white until the logo loads (or if none exists), and
     // fades to the logo's colour instead of snapping when it does.
     val artistAccent by animateColorAsState(
-        targetValue = artistLogo?.bgColorHex?.hexToColorOrNull() ?: Color.White,
+        targetValue =
+            artistLogo?.bgColorHex?.hexToColorOrNull()
+                ?: if (isDesktop) {
+                    paletteState.palette?.let { Color(it.getVibrantColor(0xFFF27E78.toInt())) } ?: Color.White
+                } else {
+                    Color.White
+                },
         animationSpec = tween(500),
         label = "artistAccent",
     )
@@ -297,16 +306,15 @@ fun ArtistScreen(
                                 // Negative spacing pulls the action row up into the header AND
                                 // shrinks the layout, so there's no leftover gap before "Popular"
                                 // (unlike Modifier.offset, which only moves pixels, not layout).
-                                verticalArrangement = Arrangement.spacedBy((-36).dp),
+                                verticalArrangement = Arrangement.spacedBy(if (isDesktop) 0.dp else (-36).dp),
                             ) {
                                 // Edge-to-edge artwork (the artist's video plays on top of it when available).
                                 // Glass back button MUST be a sibling of the backdrop source
                                 // (not a child) to avoid render feedback loop / RuntimeShader crash.
                                 val artworkBackdrop = rememberBackdrop(Color.Black)
-                                // Portrait fills a SQUARE frame, so the URL is clamped to a square
-                                // size there (logic from commit 5e596c5b). Landscape keeps YouTube's
-                                // own wide banner (e.g. w2880-h1200) instead: squaring the source
-                                // first would make the Crop below throw away most of its height.
+                                // Portrait uses a square source. Desktop keeps the wide source and
+                                // uses it as a full-bleed banner; only mobile's legacy landscape
+                                // treatment relies on the source aspect ratio for its frame.
                                 val headerImageUrl =
                                     state.data.imageUrl?.let {
                                         if (isPortrait) it.toSquareThumbnailUrl() else it
@@ -318,6 +326,8 @@ fun ArtistScreen(
                                             .then(
                                                 if (isPortrait) {
                                                     Modifier.aspectRatio(1f)
+                                                } else if (isDesktop) {
+                                                    Modifier.height((screenInfo.wDP / 3.6f).coerceIn(280f, 360f).dp)
                                                 } else {
                                                     // The banner's own shape, so it is shown whole instead of
                                                     // cropped into a fixed hDP/2 strip. 2.4:1 (YouTube's
@@ -330,12 +340,24 @@ fun ArtistScreen(
                                             ),
                                 ) {
                                     // Inner Box — backdrop SOURCE (artwork + video + overlays, NO glass)
-                                    Box(modifier = Modifier.fillMaxSize().clipToBounds().layerBackdrop(artworkBackdrop)) {
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxSize()
+                                                .background(if (isDesktop) mutedPaletteBg else Color.Transparent)
+                                                .clipToBounds()
+                                                .layerBackdrop(artworkBackdrop),
+                                    ) {
                                         // Media layer (video + artwork). The video draws a black shutter
                                         // until its first frame, so the artwork stays ON TOP of it until
                                         // then and only fades out after — hiding the artwork the moment the
                                         // video's url arrived flashed the header black.
                                         Box(modifier = Modifier.fillMaxSize()) {
+                                            // The desktop image must match the whole hero bounds. A
+                                            // fit/aspect-ratio child here leaves a small floating
+                                            // thumbnail instead of the full-width cover background.
+                                            val heroMediaModifier =
+                                                if (isDesktop) Modifier.matchParentSize() else Modifier.fillMaxSize()
                                             var videoShown by remember(headerVideoUrl) { mutableStateOf(false) }
                                             val artworkAlpha by animateFloatAsState(
                                                 targetValue = if (headerVideoUrl != null && videoShown) 0f else 1f,
@@ -351,7 +373,7 @@ fun ArtistScreen(
                                                 // difference between the rendition and the frame.
                                                 MediaPlayerView(
                                                     url = videoUrl,
-                                                    modifier = Modifier.fillMaxSize(),
+                                                    modifier = heroMediaModifier,
                                                     cropToBounds = true,
                                                     onFirstFrame = { videoShown = true },
                                                 )
@@ -370,11 +392,15 @@ fun ArtistScreen(
                                                 placeholder = rememberHolderPainter(),
                                                 error = rememberHolderPainter(),
                                                 contentDescription = null,
-                                                // FillWidth fits the square source into the square portrait
-                                                // frame. The landscape frame takes the banner's own aspect,
-                                                // so Crop trims nothing once it has decoded.
+                                                // The desktop cover fills the hero. The mobile portrait
+                                                // frame uses FillWidth for its square source.
                                                 contentScale =
-                                                    if (isPortrait) ContentScale.FillWidth else ContentScale.Crop,
+                                                    when {
+                                                        isPortrait -> ContentScale.FillWidth
+                                                        isDesktop -> ContentScale.Crop
+                                                        else -> ContentScale.Crop
+                                                    },
+                                                alignment = Alignment.Center,
                                                 // Always decoded so the page background color can be extracted
                                                 // from the artwork palette, even when the video is playing.
                                                 onSuccess = {
@@ -383,8 +409,7 @@ fun ArtistScreen(
                                                 // Faded out (but still decoded above) once the video has drawn
                                                 // its first frame. No video -> artwork is shown.
                                                 modifier =
-                                                    Modifier
-                                                        .fillMaxSize()
+                                                    heroMediaModifier
                                                         .graphicsLayer { alpha = artworkAlpha },
                                             )
                                             // The artwork's bottom 200dp melts into the page through a
@@ -395,7 +420,7 @@ fun ArtistScreen(
                                             // blur is a no-op and the copy is pixel-identical to the
                                             // artwork, leaving just the colour scrim. Fades with the
                                             // artwork, and is dropped once the video has taken over.
-                                            if (artworkAlpha > 0f) {
+                                            if (artworkAlpha > 0f && !isDesktop) {
                                                 AsyncImage(
                                                     model =
                                                         ImageRequest
@@ -404,11 +429,10 @@ fun ArtistScreen(
                                                             .crossfade(550)
                                                             .build(),
                                                     contentDescription = null,
-                                                    contentScale =
-                                                        if (isPortrait) ContentScale.FillWidth else ContentScale.Crop,
+                                                     contentScale = if (isPortrait) ContentScale.FillWidth else ContentScale.Crop,
+                                                     alignment = Alignment.Center,
                                                     modifier =
-                                                        Modifier
-                                                            .fillMaxSize()
+                                                    heroMediaModifier
                                                             .graphicsLayer {
                                                                 compositingStrategy = CompositingStrategy.Offscreen
                                                                 alpha = artworkAlpha
@@ -435,6 +459,23 @@ fun ArtistScreen(
                                                     .fillMaxSize()
                                                     .background(Color.Black.copy(alpha = 0.05f)),
                                         )
+                                        if (isDesktop) {
+                                            Box(
+                                                modifier =
+                                                    Modifier
+                                                        .fillMaxSize()
+                                                        .background(
+                                                            Brush.horizontalGradient(
+                                                                0f to mutedPaletteBg.copy(alpha = 0.72f),
+                                                                0.25f to mutedPaletteBg.copy(alpha = 0.66f),
+                                                                0.43f to mutedPaletteBg.copy(alpha = 0.42f),
+                                                                0.58f to mutedPaletteBg.copy(alpha = 0.16f),
+                                                                0.74f to Color.Transparent,
+                                                                1f to Color.Transparent,
+                                                            ),
+                                                        ),
+                                            )
+                                        }
                                         // Color scrim is a SEPARATE, taller box: the blur stays at 200dp so
                                         // its cost doesn't grow, while the color gets 70% of the artwork
                                         // to ramp over. A short ramp means a steep alpha, and a steep
@@ -445,7 +486,7 @@ fun ArtistScreen(
                                             modifier =
                                                 Modifier
                                                     .fillMaxWidth()
-                                                    .fillMaxHeight(0.7f)
+                                                    .fillMaxHeight(if (isDesktop) 0.38f else 0.7f)
                                                     .align(Alignment.BottomCenter)
                                                     .background(artworkScrimBrush(mutedPaletteBg)),
                                         )
@@ -453,54 +494,58 @@ fun ArtistScreen(
                                         Column(
                                             modifier =
                                                 Modifier
-                                                    .align(Alignment.BottomCenter)
-                                                    // Lift the name + subtitle together with the action row.
-                                                    .offset(y = (-36).dp)
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 20.dp)
-                                                    .padding(bottom = 16.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                                    .align(if (isDesktop) Alignment.CenterStart else Alignment.BottomCenter)
+                                                    // Lift the mobile name + subtitle together with the action row.
+                                                    .offset(y = if (isDesktop) 0.dp else (-36).dp)
+                                                    .fillMaxWidth(if (isDesktop) 0.58f else 1f)
+                                                    .padding(horizontal = if (isDesktop) 40.dp else 20.dp)
+                                                    .padding(bottom = if (isDesktop) 0.dp else 16.dp),
+                                            horizontalAlignment = if (isDesktop) Alignment.Start else Alignment.CenterHorizontally,
                                         ) {
-                                            val logo = artistLogo
-                                            // The name stays as text until the logo image has actually
-                                            // loaded, then the two cross-fade and the box eases to the
-                                            // logo's height. Swapping on the logo's url alone blanked the
-                                            // line until the image arrived and then popped it in. Saveable,
-                                            // so coming back to the page shows the logo straight away.
-                                            var logoLoaded by rememberSaveable(logo?.logoUrl) { mutableStateOf(false) }
-                                            val logoAlpha by animateFloatAsState(
-                                                targetValue = if (logo != null && logoLoaded) 1f else 0f,
-                                                animationSpec = tween(500),
-                                                label = "artistNameLogo",
-                                            )
-                                            Box(
-                                                modifier = Modifier.fillMaxWidth().animateContentSize(),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                if (logoAlpha < 1f) {
-                                                    Text(
-                                                        text = state.data.title ?: stringResource(Res.string.unknown),
-                                                        style = typo().titleLarge,
-                                                        color = Color.White,
-                                                        maxLines = 2,
-                                                        textAlign = TextAlign.Center,
-                                                        modifier = Modifier.graphicsLayer { alpha = 1f - logoAlpha },
-                                                    )
-                                                }
-                                                if (logo != null) {
-                                                    // Artist name rendered as a logo image (hidden catalog),
-                                                    // in place of the plain-text title.
-                                                    AsyncImage(
-                                                        model = logo.logoUrl,
-                                                        contentDescription = state.data.title,
-                                                        contentScale = ContentScale.Fit,
-                                                        onSuccess = { logoLoaded = true },
-                                                        modifier =
-                                                            Modifier
-                                                                .fillMaxWidth(0.7f)
-                                                                .heightIn(max = 84.dp)
-                                                                .graphicsLayer { alpha = logoAlpha },
-                                                    )
+                                            if (isDesktop) {
+                                                Text(
+                                                    text = state.data.title ?: stringResource(Res.string.unknown),
+                                                    style = typo().headlineLarge,
+                                                    color = Color.White,
+                                                    maxLines = 2,
+                                                    textAlign = TextAlign.Start,
+                                                )
+                                            } else {
+                                                val logo = artistLogo
+                                                // Mobile keeps the branded wordmark transition.
+                                                var logoLoaded by rememberSaveable(logo?.logoUrl) { mutableStateOf(false) }
+                                                val logoAlpha by animateFloatAsState(
+                                                    targetValue = if (logo != null && logoLoaded) 1f else 0f,
+                                                    animationSpec = tween(500),
+                                                    label = "artistNameLogo",
+                                                )
+                                                Box(
+                                                    modifier = Modifier.fillMaxWidth().animateContentSize(),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    if (logoAlpha < 1f) {
+                                                        Text(
+                                                            text = state.data.title ?: stringResource(Res.string.unknown),
+                                                            style = typo().titleLarge,
+                                                            color = Color.White,
+                                                            maxLines = 2,
+                                                            textAlign = TextAlign.Center,
+                                                            modifier = Modifier.graphicsLayer { alpha = 1f - logoAlpha },
+                                                        )
+                                                    }
+                                                    if (logo != null) {
+                                                        AsyncImage(
+                                                            model = logo.logoUrl,
+                                                            contentDescription = state.data.title,
+                                                            contentScale = ContentScale.Fit,
+                                                            onSuccess = { logoLoaded = true },
+                                                            modifier =
+                                                                Modifier
+                                                                    .fillMaxWidth(0.7f)
+                                                                    .heightIn(max = 84.dp)
+                                                                    .graphicsLayer { alpha = logoAlpha },
+                                                        )
+                                                    }
                                                 }
                                             }
                                             val meta =
@@ -514,7 +559,30 @@ fun ArtistScreen(
                                                     text = meta,
                                                     style = typo().bodyMedium,
                                                     color = Color(0xC4FFFFFF),
-                                                    textAlign = TextAlign.Center,
+                                                    textAlign = if (isDesktop) TextAlign.Start else TextAlign.Center,
+                                                )
+                                            }
+                                            if (isDesktop) {
+                                                ArtistActionsRow(
+                                                    isDesktop = true,
+                                                    artistAccent = artistAccent,
+                                                    mutedPaletteBg = mutedPaletteBg,
+                                                    isFollowed = isFollowed,
+                                                    onRadio = {
+                                                        val param = state.data.radioParam
+                                                        if (param != null) viewModel.onRadioClick(param)
+                                                        else viewModel.makeToast(runBlocking { getString(Res.string.error) })
+                                                    },
+                                                    onShuffle = {
+                                                        val param = state.data.shuffleParam
+                                                        if (param != null) viewModel.onShuffleClick(param)
+                                                        else viewModel.makeToast(runBlocking { getString(Res.string.error) })
+                                                    },
+                                                    onFollow = {
+                                                        state.data.channelId?.let {
+                                                            viewModel.updateFollowed(if (isFollowed) 0 else 1, it)
+                                                        }
+                                                    },
                                                 )
                                             }
                                         }
@@ -566,93 +634,28 @@ fun ArtistScreen(
                                     }
                                 }
 
-                                // Apple Music-style action row: [Radio][Shuffle pill][Follow] centered.
-                                // In D-Spot "play" an artist == shuffle, so the big middle button is Shuffle.
-                                Row(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 32.dp)
-                                            .padding(vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    // Radio — side button: outlined accent (yellow) circle with an
-                                    // accent-tinted icon over a transparent fill, matching the reference.
-                                    Box(
-                                        modifier =
-                                            Modifier
-                                                .size(48.dp)
-                                                .clip(CircleShape)
-                                                .border(1.5.dp, artistAccent, CircleShape)
-                                                .clickable {
-                                                    val param = state.data.radioParam
-                                                    if (param != null) {
-                                                        viewModel.onRadioClick(param)
-                                                    } else {
-                                                        viewModel.makeToast(runBlocking { getString(Res.string.error) })
-                                                    }
-                                                },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = SimpIcons.Sensors,
-                                            contentDescription = "Radio",
-                                            tint = artistAccent,
-                                            modifier = Modifier.size(22.dp),
-                                        )
-                                    }
-                                    // Shuffle — primary "play" for an artist. Circular icon button filled
-                                    // with the artist accent (white fallback); icon uses the dark page
-                                    // background color so it stays legible on a bright accent.
-                                    Box(
-                                        modifier =
-                                            Modifier
-                                                .size(64.dp)
-                                                .clip(CircleShape)
-                                                .background(artistAccent)
-                                                .clickable {
-                                                    val param = state.data.shuffleParam
-                                                    if (param != null) {
-                                                        viewModel.onShuffleClick(param)
-                                                    } else {
-                                                        viewModel.makeToast(runBlocking { getString(Res.string.error) })
-                                                    }
-                                                },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = SimpIcons.Shuffle,
-                                            contentDescription = "Shuffle",
-                                            tint = mutedPaletteBg,
-                                            modifier = Modifier.size(28.dp),
-                                        )
-                                    }
-                                    // Follow — side button matching Radio: outlined accent (yellow)
-                                    // circle when not following; fills with the accent (icon flips to
-                                    // the dark page bg) once followed, so the state reads at a glance.
-                                    Box(
-                                        modifier =
-                                            Modifier
-                                                .size(48.dp)
-                                                .clip(CircleShape)
-                                                .background(if (isFollowed) artistAccent else Color.Transparent)
-                                                .border(1.5.dp, artistAccent, CircleShape)
-                                                .clickable {
-                                                    viewModel.updateFollowed(
-                                                        if (isFollowed) 0 else 1,
-                                                        state.data.channelId ?: return@clickable,
-                                                    )
-                                                },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isFollowed) SimpIcons.Check else SimpIcons.PersonAdd,
-                                            contentDescription = if (isFollowed) "Followed" else "Follow",
-                                            tint = if (isFollowed) mutedPaletteBg else artistAccent,
-                                            modifier = Modifier.size(22.dp),
-                                        )
-                                    }
+                                if (!isDesktop) {
+                                    ArtistActionsRow(
+                                        isDesktop = false,
+                                        artistAccent = artistAccent,
+                                        mutedPaletteBg = mutedPaletteBg,
+                                        isFollowed = isFollowed,
+                                        onRadio = {
+                                            val param = state.data.radioParam
+                                            if (param != null) viewModel.onRadioClick(param)
+                                            else viewModel.makeToast(runBlocking { getString(Res.string.error) })
+                                        },
+                                        onShuffle = {
+                                            val param = state.data.shuffleParam
+                                            if (param != null) viewModel.onShuffleClick(param)
+                                            else viewModel.makeToast(runBlocking { getString(Res.string.error) })
+                                        },
+                                        onFollow = {
+                                            state.data.channelId?.let {
+                                                viewModel.updateFollowed(if (isFollowed) 0 else 1, it)
+                                            }
+                                        },
+                                    )
                                 }
                             }
                         }
@@ -660,6 +663,8 @@ fun ArtistScreen(
                             ArtistSections(
                                 channelId = channelId,
                                 state = state,
+                                isDesktop = isDesktop,
+                                artistAccent = artistAccent,
                                 selectionState = selectionState,
                                 playingTrack = playingTrack,
                                 descriptionTint = sectionTint,
@@ -805,6 +810,8 @@ fun ArtistScreen(
 private fun ArtistSections(
     channelId: String,
     state: ArtistScreenState.Success,
+    isDesktop: Boolean,
+    artistAccent: Color,
     selectionState: SongSelectionState,
     playingTrack: String?,
     descriptionTint: Color,
@@ -833,8 +840,25 @@ private fun ArtistSections(
             )
         }
 
+        if (isDesktop) {
+            ArtistDesktopHighlights(
+                state = state,
+                artistAccent = artistAccent,
+                playingTrack = playingTrack,
+                selectionState = selectionState,
+                navController = navController,
+                viewModel = viewModel,
+                sharedViewModel = sharedViewModel,
+                onTrackMore = onTrackMore,
+            )
+            ArtistDesktopRelatedArtists(
+                state = state,
+                navController = navController,
+            )
+        }
+
         // Popular Songs
-        AnimatedVisibility(state.data.popularSongs.isNotEmpty()) {
+        AnimatedVisibility(!isDesktop && state.data.popularSongs.isNotEmpty()) {
             Column {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -974,7 +998,7 @@ private fun ArtistSections(
 
         // Albums
         AnimatedVisibility(
-            state.data.albums != null &&
+            !isDesktop && state.data.albums != null &&
                 state.data.albums!!
                     .results
                     .isNotEmpty(),
@@ -1176,7 +1200,7 @@ private fun ArtistSections(
 
         // Related
         AnimatedVisibility(
-            state.data.related != null &&
+            !isDesktop && state.data.related != null &&
                 state.data.related!!
                     .results
                     .isNotEmpty(),
@@ -1275,6 +1299,236 @@ private fun ArtistSections(
             )
         }
         EndOfPage()
+    }
+}
+
+@Composable
+private fun ArtistActionsRow(
+    isDesktop: Boolean,
+    artistAccent: Color,
+    mutedPaletteBg: Color,
+    isFollowed: Boolean,
+    onRadio: () -> Unit,
+    onShuffle: () -> Unit,
+    onFollow: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = if (isDesktop) 0.dp else 32.dp)
+                .padding(vertical = 8.dp),
+        horizontalArrangement =
+            Arrangement.spacedBy(
+                12.dp,
+                if (isDesktop) Alignment.Start else Alignment.CenterHorizontally,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .border(1.5.dp, artistAccent, CircleShape)
+                    .clickable(onClick = onRadio),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = SimpIcons.Sensors,
+                contentDescription = "Radio",
+                tint = artistAccent,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Box(
+            modifier =
+                Modifier
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(artistAccent)
+                    .clickable(onClick = onShuffle),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = SimpIcons.Shuffle,
+                contentDescription = "Shuffle",
+                tint = mutedPaletteBg,
+                modifier = Modifier.size(28.dp),
+            )
+        }
+        Box(
+            modifier =
+                Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(if (isFollowed) artistAccent else Color.Transparent)
+                    .border(1.5.dp, artistAccent, CircleShape)
+                    .clickable(onClick = onFollow),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (isFollowed) SimpIcons.Check else SimpIcons.PersonAdd,
+                contentDescription = if (isFollowed) "Followed" else "Follow",
+                tint = if (isFollowed) mutedPaletteBg else artistAccent,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ArtistDesktopHighlights(
+    state: ArtistScreenState.Success,
+    artistAccent: Color,
+    playingTrack: String?,
+    selectionState: SongSelectionState,
+    navController: NavController,
+    viewModel: ArtistViewModel,
+    sharedViewModel: SharedViewModel,
+    onTrackMore: (Track) -> Unit,
+) {
+    val hasPopular = state.data.popularSongs.isNotEmpty()
+    val releases = state.data.albums?.results.orEmpty()
+    if (!hasPopular && releases.isEmpty()) return
+
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(24.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        if (hasPopular) {
+            Column(modifier = Modifier.weight(1.1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${stringResource(Res.string.popular)} tracks",
+                        style = typo().titleMedium,
+                        color = Color.White,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = {
+                            val id = state.data.listSongParam
+                            if (id != null) navController.navigate(PlaylistDestination(id))
+                            else viewModel.makeToast(runBlocking { getString(Res.string.error) })
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+                    ) {
+                        Text(stringResource(Res.string.more), style = typo().bodySmall)
+                    }
+                }
+                state.data.popularSongs.take(5).forEach { song ->
+                    SongFullWidthItems(
+                        forceDark = true,
+                        accentColor = artistAccent,
+                        track = song,
+                        isPlaying = song.videoId == playingTrack,
+                        modifier = Modifier.fillMaxWidth(),
+                        onMoreClickListener = { onTrackMore(song) },
+                        onClickListener = {
+                            viewModel.setQueueData(
+                                QueueData.Data(
+                                    listTracks = arrayListOf(song),
+                                    firstPlayedTrack = song,
+                                    playlistId = "RDAMVM${song.videoId}",
+                                    playlistName = "\"${state.data.title ?: ""}\" ${getStringBlocking(Res.string.popular)}",
+                                    playlistType = PlaylistType.RADIO,
+                                    continuation = null,
+                                ),
+                            )
+                            viewModel.loadMediaItem(song, type = Config.SONG_CLICK)
+                        },
+                        onAddToQueue = { sharedViewModel.addListToQueue(arrayListOf(song)) },
+                        selectionMode = selectionState.isActive,
+                        isSelected = selectionState.isSelected(song.videoId),
+                        onLongClick = { selectionState.start(it) },
+                        onSelectToggle = { selectionState.toggle(it) },
+                    )
+                }
+            }
+        }
+
+        if (releases.isNotEmpty()) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${stringResource(Res.string.albums)} / Popular releases",
+                        style = typo().titleMedium,
+                        color = Color.White,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = {
+                            val id = state.data.channelId
+                            if (id != null) {
+                                navController.navigate(
+                                    MoreAlbumsDestination("MPAD$id", MoreAlbumsDestination.ALBUM_TYPE),
+                                )
+                            } else {
+                                viewModel.makeToast(getStringBlocking(Res.string.error))
+                            }
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+                    ) {
+                        Text(stringResource(Res.string.more), style = typo().bodySmall)
+                    }
+                }
+                LazyRow(verticalAlignment = Alignment.Top) {
+                    item { Spacer(Modifier.width(4.dp)) }
+                    items(releases.take(6)) { album ->
+                        HomeItemContentPlaylist(
+                            forceDark = true,
+                            onClick = { navController.navigate(AlbumDestination(album.browseId)) },
+                            data = album,
+                            thumbSize = 142.dp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtistDesktopRelatedArtists(
+    state: ArtistScreenState.Success,
+    navController: NavController,
+) {
+    val related = state.data.related?.results.orEmpty()
+    if (related.isEmpty()) return
+
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Text(
+            text = stringResource(Res.string.related_artists),
+            style = typo().titleMedium,
+            color = Color.White,
+            modifier = Modifier.padding(horizontal = 28.dp, vertical = 10.dp),
+        )
+        LazyRow(verticalAlignment = Alignment.CenterVertically) {
+            item { Spacer(Modifier.width(18.dp)) }
+            items(related) { artist ->
+                HomeItemArtist(
+                    forceDark = true,
+                    onClick = { navController.navigate(ArtistDestination(artist.browseId)) },
+                    data = Content(
+                        album = null,
+                        artists = listOf(Artist(id = artist.browseId, name = artist.title)),
+                        description = artist.subscribers,
+                        isExplicit = null,
+                        playlistId = null,
+                        browseId = artist.browseId,
+                        thumbnails = artist.thumbnails,
+                        title = artist.title,
+                        videoId = null,
+                        views = null,
+                        durationSeconds = null,
+                        radio = null,
+                    ),
+                )
+            }
+            item { Spacer(Modifier.width(18.dp)) }
+        }
     }
 }
 

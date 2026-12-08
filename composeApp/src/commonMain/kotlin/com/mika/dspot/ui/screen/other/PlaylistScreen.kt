@@ -1,4 +1,4 @@
-﻿package com.mika.dspot.ui.screen.other
+package com.mika.dspot.ui.screen.other
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -338,7 +338,17 @@ fun PlaylistScreen(
     // side-by-side header. Everything else on the page — the palette background, the row
     // dividers, the blurred top bar — is shared by both.
     val screenInfo = getScreenSizeInfo()
+    val isDesktop = com.mika.dspot.getPlatform() == com.mika.dspot.Platform.Desktop
     val isPortrait = screenInfo.wDP < screenInfo.hDP
+    val artworkAccent =
+        paletteState.palette?.let { Color(it.getVibrantColor(0xFFF27E78.toInt())) }
+            ?: seed
+    val artworkAccentText =
+        if (0.299f * artworkAccent.red + 0.587f * artworkAccent.green + 0.114f * artworkAccent.blue > 0.56f) {
+            Color.Black
+        } else {
+            Color.White
+        }
     val dominantColor = listColors.firstOrNull() ?: Color.Black
     // Apple Music-style page background from the artwork's dominant tone, held and faded (see UIExt.rememberPaletteColor).
     val mutedPaletteBg = rememberPaletteColor(paletteState.palette)
@@ -599,11 +609,14 @@ fun PlaylistScreen(
                                                             },
                                                             modifier =
                                                                 Modifier
-                                                                    .size(280.dp)
+                                                                    .size(if (isDesktop) 190.dp else 280.dp)
                                                                     .clip(RoundedCornerShape(8.dp)),
                                                         )
                                                         Column(
-                                                            modifier = Modifier.weight(1f),
+                                                            modifier =
+                                                                Modifier
+                                                                    .weight(1f)
+                                                                    .widthIn(max = if (isDesktop) 760.dp else Dp.Unspecified),
                                                         ) {
                                                             Text(
                                                                 text = data.title.cleanBrandText(),
@@ -617,7 +630,7 @@ fun PlaylistScreen(
                                                                 style = typo().titleMedium,
                                                                 // The app accent, standing in for the brand red
                                                                 // Apple uses on this line.
-                                                                color = seed,
+                                                                color = if (isDesktop) artworkAccent else seed,
                                                                 modifier =
                                                                     Modifier.clickable {
                                                                         if (data.author.id.isNotEmpty()) {
@@ -679,7 +692,7 @@ fun PlaylistScreen(
                                                                             .height(48.dp)
                                                                             .widthIn(min = 110.dp)
                                                                             .clip(CircleShape)
-                                                                            .background(Color.White)
+                                                                            .background(if (isDesktop) artworkAccent else Color.White)
                                                                             .clickable {
                                                                                 if (isThisPlaying) {
                                                                                     sharedViewModel.onUIEvent(UIEvent.PlayPause)
@@ -694,13 +707,13 @@ fun PlaylistScreen(
                                                                             imageVector =
                                                                                 if (isThisPlaying) SimpIcons.Pause else SimpIcons.PlayArrow,
                                                                             contentDescription = null,
-                                                                            tint = Color.Black,
+                                                                            tint = if (isDesktop) artworkAccentText else Color.Black,
                                                                             modifier = Modifier.size(22.dp),
                                                                         )
                                                                         Spacer(modifier = Modifier.width(4.dp))
                                                                         Text(
                                                                             text = if (isThisPlaying) "Pause" else "Play",
-                                                                            color = Color.Black,
+                                                                            color = if (isDesktop) artworkAccentText else Color.Black,
                                                                             style = typo().labelLarge,
                                                                         )
                                                                     }
@@ -1050,6 +1063,49 @@ fun PlaylistScreen(
                             )
                         }
                     }
+                    if (isDesktop && filteredTrack.isNotEmpty()) {
+                        item(contentType = "desktop_table_header") {
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 24.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "#",
+                                    style = typo().labelMedium,
+                                    color = Color.White.copy(alpha = 0.6f),
+                                    modifier = Modifier.width(36.dp),
+                                )
+                                Spacer(Modifier.width(48.dp))
+                                Text(
+                                    text = "Title / Artist",
+                                    style = typo().labelMedium,
+                                    color = Color.White.copy(alpha = 0.6f),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "Album",
+                                    style = typo().labelMedium,
+                                    color = Color.White.copy(alpha = 0.6f),
+                                    modifier = Modifier.width(168.dp),
+                                )
+                                Text(
+                                    text = "Duration",
+                                    style = typo().labelMedium,
+                                    color = Color.White.copy(alpha = 0.6f),
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.width(72.dp),
+                                )
+                                Spacer(Modifier.width(48.dp))
+                            }
+                            androidx.compose.material3.HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 24.dp),
+                                color = Color.White.copy(alpha = 0.1f),
+                            )
+                        }
+                    }
                     items(count = filteredTrack.size, key = { index ->
                         val item = filteredTrack.getOrNull(index)
                         (item?.videoId ?: "") + "item_$index"
@@ -1077,6 +1133,43 @@ fun PlaylistScreen(
                                         onLongClick = { selectionState.start(it) },
                                         onSelectToggle = { selectionState.toggle(it) },
                                         modifier = Modifier,
+                                        accentColor = if (isDesktop) artworkAccent else seed,
+                                        leadingContent =
+                                            if (isDesktop) {
+                                                {
+                                                    Text(
+                                                        text = (index + 1).toString(),
+                                                        style = typo().bodySmall,
+                                                        color = Color.White.copy(alpha = 0.72f),
+                                                        modifier = Modifier.width(36.dp),
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                        rightView =
+                                            if (isDesktop) {
+                                                {
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        Text(
+                                                            text = item.album?.name.orEmpty(),
+                                                            style = typo().bodySmall,
+                                                            color = Color.White.copy(alpha = 0.75f),
+                                                            maxLines = 1,
+                                                            modifier = Modifier.width(168.dp),
+                                                        )
+                                                        Text(
+                                                            text = item.duration.orEmpty(),
+                                                            style = typo().bodySmall,
+                                                            color = Color.White.copy(alpha = 0.75f),
+                                                            textAlign = TextAlign.End,
+                                                            modifier = Modifier.width(72.dp),
+                                                        )
+                                                    }
+                                                }
+                                            } else {
+                                                null
+                                            },
                                     )
                                 } else {
                                     SongFullWidthItems(
@@ -1098,6 +1191,43 @@ fun PlaylistScreen(
                                         onLongClick = { selectionState.start(it) },
                                         onSelectToggle = { selectionState.toggle(it) },
                                         modifier = Modifier,
+                                        accentColor = if (isDesktop) artworkAccent else seed,
+                                        leadingContent =
+                                            if (isDesktop) {
+                                                {
+                                                    Text(
+                                                        text = (index + 1).toString(),
+                                                        style = typo().bodySmall,
+                                                        color = Color.White.copy(alpha = 0.72f),
+                                                        modifier = Modifier.width(36.dp),
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                        rightView =
+                                            if (isDesktop) {
+                                                {
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        Text(
+                                                            text = item.album?.name.orEmpty(),
+                                                            style = typo().bodySmall,
+                                                            color = Color.White.copy(alpha = 0.75f),
+                                                            maxLines = 1,
+                                                            modifier = Modifier.width(168.dp),
+                                                        )
+                                                        Text(
+                                                            text = item.duration.orEmpty(),
+                                                            style = typo().bodySmall,
+                                                            color = Color.White.copy(alpha = 0.75f),
+                                                            textAlign = TextAlign.End,
+                                                            modifier = Modifier.width(72.dp),
+                                                        )
+                                                    }
+                                                }
+                                            } else {
+                                                null
+                                            },
                                     )
                                 }
                                 if (index < filteredTrack.size - 1) {
