@@ -19,3 +19,6 @@ expect fun getDownloadedUpdatePath(fileName: String): String?
 
 expect fun cleanupDownloadedUpdates(currentVersion: String)
 
+/** Returns the version reported by the installed app package, which can differ from this build's constants. */
+expect fun getInstalledAppVersionName(): String?
+

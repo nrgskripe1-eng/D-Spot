@@ -16,7 +16,7 @@ import kotlin.time.Duration.Companion.minutes
 // phone never races the code's expiry.
 private val SessionTimeout = 5.minutes
 
-/** Desktop: shows the pairing QR and receives the phone's sign-ins. */
+/** Desktop: shows the pairing QR and receives the phone's selected sync data. */
 class LoginSyncHostViewModel(
     private val repository: LoginSyncHostRepository,
 ) : ViewModel() {

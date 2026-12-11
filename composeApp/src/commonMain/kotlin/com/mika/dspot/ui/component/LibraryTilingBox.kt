@@ -41,6 +41,8 @@ import com.mika.dspot.ui.component.taste.libraryCardColor
 import com.mika.dspot.ui.navigation.destination.library.LibraryDynamicPlaylistDestination
 import com.mika.dspot.ui.screen.library.LibraryDynamicPlaylistType
 import com.mika.dspot.ui.theme.typo
+import com.mika.dspot.Platform
+import com.mika.dspot.getPlatform
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -73,32 +75,72 @@ fun LibraryTilingBox(
         modifier = Modifier.fillMaxWidth().padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        FavoriteCard(overview?.favorite, container) { open(LibraryDynamicPlaylistType.Favorite) }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CollectionCard(
-                title = Res.string.followed,
-                preview = overview?.followed,
-                countText = overview?.followed?.count?.let { pluralStringResource(Res.plurals.library_artist_count, it, it) },
-                round = true,
-                container = container,
-                modifier = Modifier.weight(1f),
-            ) { open(LibraryDynamicPlaylistType.Followed) }
-            CollectionCard(
-                title = Res.string.most_played,
-                preview = overview?.mostPlayed,
-                countText = overview?.mostPlayed?.count?.let { pluralStringResource(Res.plurals.liked_songs_count, it, it) },
-                round = false,
-                container = container,
-                modifier = Modifier.weight(1f),
-            ) { open(LibraryDynamicPlaylistType.MostPlayed) }
-            CollectionCard(
-                title = Res.string.downloaded,
-                preview = overview?.downloaded,
-                countText = overview?.downloaded?.count?.let { pluralStringResource(Res.plurals.liked_songs_count, it, it) },
-                round = false,
-                container = container,
-                modifier = Modifier.weight(1f),
-            ) { open(LibraryDynamicPlaylistType.Downloaded) }
+        if (getPlatform() == Platform.Desktop) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FavoriteCard(
+                    preview = overview?.favorite,
+                    container = container,
+                    modifier = Modifier.weight(3.2f),
+                    height = 154.dp,
+                    desktop = true,
+                    onClick = { open(LibraryDynamicPlaylistType.Favorite) },
+                )
+                CollectionCard(
+                    title = Res.string.followed,
+                    preview = overview?.followed,
+                    countText = overview?.followed?.count?.let { pluralStringResource(Res.plurals.library_artist_count, it, it) },
+                    round = true,
+                    container = container,
+                    modifier = Modifier.weight(1f),
+                    height = 154.dp,
+                ) { open(LibraryDynamicPlaylistType.Followed) }
+                CollectionCard(
+                    title = Res.string.most_played,
+                    preview = overview?.mostPlayed,
+                    countText = overview?.mostPlayed?.count?.let { pluralStringResource(Res.plurals.liked_songs_count, it, it) },
+                    round = false,
+                    container = container,
+                    modifier = Modifier.weight(1f),
+                    height = 154.dp,
+                ) { open(LibraryDynamicPlaylistType.MostPlayed) }
+                CollectionCard(
+                    title = Res.string.downloaded,
+                    preview = overview?.downloaded,
+                    countText = overview?.downloaded?.count?.let { pluralStringResource(Res.plurals.liked_songs_count, it, it) },
+                    round = false,
+                    container = container,
+                    modifier = Modifier.weight(1f),
+                    height = 154.dp,
+                ) { open(LibraryDynamicPlaylistType.Downloaded) }
+            }
+        } else {
+            FavoriteCard(overview?.favorite, container) { open(LibraryDynamicPlaylistType.Favorite) }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CollectionCard(
+                    title = Res.string.followed,
+                    preview = overview?.followed,
+                    countText = overview?.followed?.count?.let { pluralStringResource(Res.plurals.library_artist_count, it, it) },
+                    round = true,
+                    container = container,
+                    modifier = Modifier.weight(1f),
+                ) { open(LibraryDynamicPlaylistType.Followed) }
+                CollectionCard(
+                    title = Res.string.most_played,
+                    preview = overview?.mostPlayed,
+                    countText = overview?.mostPlayed?.count?.let { pluralStringResource(Res.plurals.liked_songs_count, it, it) },
+                    round = false,
+                    container = container,
+                    modifier = Modifier.weight(1f),
+                ) { open(LibraryDynamicPlaylistType.MostPlayed) }
+                CollectionCard(
+                    title = Res.string.downloaded,
+                    preview = overview?.downloaded,
+                    countText = overview?.downloaded?.count?.let { pluralStringResource(Res.plurals.liked_songs_count, it, it) },
+                    round = false,
+                    container = container,
+                    modifier = Modifier.weight(1f),
+                ) { open(LibraryDynamicPlaylistType.Downloaded) }
+            }
         }
     }
 }
@@ -107,16 +149,19 @@ fun LibraryTilingBox(
 private fun FavoriteCard(
     preview: LibraryCollectionPreview?,
     container: Color,
+    modifier: Modifier = Modifier,
+    height: Dp = 132.dp,
+    desktop: Boolean = false,
     onClick: () -> Unit,
 ) {
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().height(132.dp),
+        modifier = modifier.fillMaxWidth().height(height),
         shape = CardShape,
         colors = CardDefaults.cardColors(containerColor = container),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp).height(132.dp),
+            modifier = Modifier.padding(horizontal = if (desktop) 20.dp else 16.dp).height(height),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f).padding(end = 14.dp)) {
@@ -144,12 +189,12 @@ private fun FavoriteCard(
             SleeveFan(
                 thumbnails = preview?.thumbnails,
                 slots = 3,
-                sleeve = 74.dp,
-                spread = 40.dp,
+                sleeve = if (desktop) 96.dp else 74.dp,
+                spread = if (desktop) 52.dp else 40.dp,
                 tilt = 11f,
                 round = false,
                 ring = container,
-                modifier = Modifier.size(width = 150.dp, height = 110.dp),
+                modifier = Modifier.size(width = if (desktop) 240.dp else 150.dp, height = if (desktop) 128.dp else 110.dp),
             )
         }
     }
@@ -163,15 +208,16 @@ private fun CollectionCard(
     round: Boolean,
     container: Color,
     modifier: Modifier = Modifier,
+    height: Dp = 118.dp,
     onClick: () -> Unit,
 ) {
     Card(
         onClick = onClick,
-        modifier = modifier.height(118.dp),
+        modifier = modifier.height(height),
         shape = CardShape,
         colors = CardDefaults.cardColors(containerColor = container),
     ) {
-        Box(Modifier.fillMaxWidth().height(118.dp)) {
+        Box(Modifier.fillMaxWidth().height(height)) {
             SleeveFan(
                 thumbnails = preview?.thumbnails,
                 slots = 2,

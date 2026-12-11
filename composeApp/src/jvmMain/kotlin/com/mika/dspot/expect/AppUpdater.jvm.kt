@@ -1,6 +1,7 @@
 package com.mika.dspot.expect
 
 import com.mika.logger.Logger
+import com.mika.dspot.BuildKonfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -187,3 +188,5 @@ actual fun cleanupDownloadedUpdates(currentVersion: String) {
         Logger.e("AppUpdater", "Failed to cleanup old desktop installers: ${e.message}")
     }
 }
+
+actual fun getInstalledAppVersionName(): String? = BuildKonfig.versionName

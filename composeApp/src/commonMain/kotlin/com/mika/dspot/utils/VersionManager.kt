@@ -21,6 +21,10 @@ object VersionManager {
     /** True when [tag] names a release newer than this build. */
     fun isBehind(tag: String): Boolean = isNewerRelease(current = getVersionName(), tag = tag)
 
+    /** Same comparison using the version reported by the installed package (Android update recovery). */
+    fun isBehind(currentVersionName: String, tag: String): Boolean =
+        isNewerRelease(current = removeDevSuffix(currentVersionName), tag = tag)
+
     private fun removeDevSuffix(versionName: String): String {
         return if (versionName.endsWith("-dev")) {
             versionName.replace("-dev", "")

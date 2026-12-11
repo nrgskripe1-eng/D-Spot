@@ -35,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -58,6 +59,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -75,6 +79,7 @@ import com.mika.dspot.expect.startInAppUpdate
 import com.mika.dspot.expect.installDownloadedUpdate
 import com.mika.dspot.expect.getDownloadedUpdatePath
 import com.mika.dspot.expect.cleanupDownloadedUpdates
+import com.mika.dspot.expect.getInstalledAppVersionName
 import com.mika.dspot.expect.UpdateDownloadState
 import com.mika.dspot.expect.ui.layerBackdrop
 import com.mika.dspot.expect.ui.rememberBackdrop
@@ -219,6 +224,10 @@ fun App(
     var shouldShowUpdateDialog by rememberSaveable {
         mutableStateOf(false)
     }
+    var installedAppVersionName by remember {
+        mutableStateOf(getInstalledAppVersionName() ?: VersionManager.getVersionName())
+    }
+    var updateDownloadState by remember { mutableStateOf<UpdateDownloadState>(UpdateDownloadState.Idle) }
 
     // Every dialog this file raises on its own. Home's launch banner waits until none is up; see
     // LocalAppDialogOpen. (The banner waits for a running update check by itself.)
@@ -483,14 +492,29 @@ fun App(
         }
     }
 
-    LaunchedEffect(updateData) {
+    LaunchedEffect(updateData, installedAppVersionName) {
         val response = updateData ?: return@LaunchedEffect
-        // Only a NEWER release is offered. This used to compare the tags for inequality, which told a
-        // build ahead of the latest release (dev, beta) to "update" back down to it, and told every
-        // F-Droid-channel user to update on each launch: that channel's tag carries no leading "v".
-        if (viewModel.showedUpdateDialog && VersionManager.isBehind(response.tagName)) {
-            shouldShowUpdateDialog = true
+        if (VersionManager.isBehind(installedAppVersionName, response.tagName)) {
+            if (viewModel.showedUpdateDialog) shouldShowUpdateDialog = true
+        } else {
+            // Android can restore the old dialog after the package installer returns. Reconcile it
+            // against PackageManager's installed version, then remove the APK that was just applied.
+            shouldShowUpdateDialog = false
+            viewModel.showedUpdateDialog = false
+            updateDownloadState = UpdateDownloadState.Idle
+            cleanupDownloadedUpdates(installedAppVersionName)
         }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && getDownloadPlatform() == "android") {
+                installedAppVersionName = getInstalledAppVersionName() ?: installedAppVersionName
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val isUpToDate by viewModel.isUpToDate.collectAsStateWithLifecycle()
@@ -503,8 +527,6 @@ fun App(
     LaunchedEffect(Unit) {
         cleanupDownloadedUpdates(VersionManager.getVersionName())
     }
-
-    var updateDownloadState by remember { mutableStateOf<UpdateDownloadState>(UpdateDownloadState.Idle) }
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     LaunchedEffect(navBackStackEntry) {
@@ -913,7 +935,7 @@ fun App(
                                         startInAppUpdate(downloadUrl, fileName) { state ->
                                             updateDownloadState = state
                                             if (state is UpdateDownloadState.ReadyToInstall && getDownloadPlatform() == "android") {
-                                                // On Android, directly pop the system installer
+                                                // Keep the existing Android flow: open the system installer after a verified download.
                                                 installDownloadedUpdate(state.filePath)
                                             }
                                         }

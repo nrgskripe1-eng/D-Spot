@@ -596,6 +596,7 @@ fun PlaylistFullWidthItems(
     rightView: @Composable (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     forceDark: Boolean = LocalForceDarkText.current,
+    leadingContent: (@Composable () -> Unit)? = null,
 ) {
     val contentColor = if (forceDark) Color.White else MaterialTheme.colorScheme.onSurface
     val subtitleColor = if (forceDark) Color(0xC4FFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant
@@ -672,6 +673,7 @@ fun PlaylistFullWidthItems(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Spacer(modifier = Modifier.width(8.dp))
+            leadingContent?.invoke()
             Box(modifier = Modifier.size(48.dp)) {
                 AsyncImage(
                     model =
@@ -772,6 +774,7 @@ fun ArtistFullWidthItems(
     rightView: @Composable (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     forceDark: Boolean = LocalForceDarkText.current,
+    leadingContent: (@Composable () -> Unit)? = null,
 ) {
     val contentColor = if (forceDark) Color.White else MaterialTheme.colorScheme.onSurface
     val subtitleColor = if (forceDark) Color(0xC4FFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant
@@ -794,6 +797,7 @@ fun ArtistFullWidthItems(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Spacer(modifier = Modifier.width(8.dp))
+            leadingContent?.invoke()
             Box(modifier = Modifier.size(48.dp)) {
                 AsyncImage(
                     model =

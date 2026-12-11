@@ -84,6 +84,7 @@ fun MediaPlayerView(
     url: String,
     screenSize: ScreenSizeInfo,
     cropToBounds: Boolean = false,
+    onVideoAspectRatioChanged: (Float) -> Unit = {},
     onFirstFrame: () -> Unit = {},
 ) {
     val canvasCache: SimpleCache = koinInject<SimpleCache>(named(Config.CANVAS_CACHE))
@@ -95,6 +96,7 @@ fun MediaPlayerView(
     var keepScreenOn by rememberSaveable {
         mutableStateOf(false)
     }
+    val currentOnVideoAspectRatioChanged by rememberUpdatedState(onVideoAspectRatioChanged)
 
     val playerListener =
         remember {
@@ -103,7 +105,12 @@ fun MediaPlayerView(
                     super.onVideoSizeChanged(videoSize)
                     Logger.w("MediaPlayerView", "Video size changed: ${videoSize.width} / ${videoSize.height}")
                     if (videoSize.width != 0 && videoSize.height != 0) {
-                        val h = (videoSize.width.toFloat() / videoSize.height) * screenSize.hPX
+                        val aspectRatio =
+                            videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio / videoSize.height
+                        if (aspectRatio.isFinite() && aspectRatio > 0f) {
+                            currentOnVideoAspectRatioChanged(aspectRatio)
+                        }
+                        val h = aspectRatio * screenSize.hPX
                         Logger.w("MediaPlayerView", "Calculated width: $h")
                         widthPx = h.roundToInt()
                     }

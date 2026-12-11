@@ -114,6 +114,7 @@ import com.mika.domain.utils.connectArtists
 import com.mika.logger.Logger
 import com.mika.dspot.Platform
 import com.mika.dspot.expect.toggleMiniPlayer
+import com.mika.dspot.expect.ui.ConnectDevicesDialog
 import com.mika.dspot.expect.ui.PlatformBackdrop
 import com.mika.dspot.extension.elapsedLabel
 import com.mika.dspot.extension.formatDuration
@@ -129,6 +130,7 @@ import com.mika.dspot.ui.component.rememberGlassLuminance
 import com.mika.dspot.ui.component.rememberHolderPainter
 import com.mika.dspot.ui.icon.Close
 import com.mika.dspot.ui.icon.Headphones
+import com.mika.dspot.ui.icon.Smartphone
 import com.mika.dspot.ui.icon.OpenInFull
 import com.mika.dspot.ui.icon.Pause
 import com.mika.dspot.ui.icon.PictureInPictureAlt
@@ -175,6 +177,10 @@ fun MiniPlayer(
     val timelineState by sharedViewModel.timeline.collectAsStateWithLifecycle()
     // The Desktop capsule's quality line between its timestamps — see toAudioQualityLabel.
     val formatState by sharedViewModel.format.collectAsStateWithLifecycle(initialValue = null)
+    var showConnectDevices by rememberSaveable { mutableStateOf(false) }
+    if (showConnectDevices) {
+        ConnectDevicesDialog(sharedViewModel = sharedViewModel, onDismiss = { showConnectDevices = false })
+    }
 
     val layer = rememberGraphicsLayer()
 
@@ -616,6 +622,15 @@ fun MiniPlayer(
                     }
 
                     Spacer(modifier = Modifier.width(if (isFlat) 8.dp else 15.dp))
+                    IconButton(onClick = { showConnectDevices = true }, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            imageVector = SimpIcons.Smartphone,
+                            contentDescription = "Connect to a device",
+                            tint = textColor,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(if (isFlat) 4.dp else 10.dp))
                 }
                 // The flat card shows progress as the ring around its artwork instead.
                 if (!isFlat) {
@@ -670,6 +685,7 @@ fun MiniPlayer(
             onClick         = onClick,
             onClose         = onClose,
             onQueueClick    = { showQueueBottomSheet = true },
+            onConnectClick  = { showConnectDevices = true },
         )
     }
 }

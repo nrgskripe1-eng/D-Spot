@@ -56,6 +56,7 @@ fun MediaPlayerViewWithUrl(
     url: String,
     modifier: Modifier,
     cropToBounds: Boolean = false,
+    onVideoAspectRatioChanged: (Float) -> Unit = {},
     onFirstFrame: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
@@ -99,12 +100,13 @@ fun MediaPlayerViewWithUrl(
             ),
     ) {
         frameSource?.let { source ->
+            val sourceAspect by source.aspectRatio.collectAsState()
+            LaunchedEffect(sourceAspect) {
+                sourceAspect?.let(onVideoAspectRatioChanged)
+            }
             MpvVideoFrames(
                 source = source,
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .align(Alignment.Center),
+                modifier = Modifier.fillMaxSize().align(Alignment.Center),
                 onFirstFrame = onFirstFrame,
             )
         }

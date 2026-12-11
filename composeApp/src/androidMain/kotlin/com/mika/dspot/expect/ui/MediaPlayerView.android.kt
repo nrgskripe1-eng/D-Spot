@@ -20,6 +20,7 @@ actual fun MediaPlayerView(
     url: String,
     modifier: Modifier,
     cropToBounds: Boolean,
+    onVideoAspectRatioChanged: (Float) -> Unit,
     onFirstFrame: () -> Unit,
 ) {
     MediaPlayerView(
@@ -29,6 +30,7 @@ actual fun MediaPlayerView(
         url = url,
         screenSize = getScreenSizeInfo(),
         cropToBounds = cropToBounds,
+        onVideoAspectRatioChanged = onVideoAspectRatioChanged,
         onFirstFrame = onFirstFrame,
     )
 }

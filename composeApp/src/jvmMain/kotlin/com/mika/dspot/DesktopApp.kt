@@ -35,9 +35,12 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.CachePolicy
 import coil3.request.crossfade
 import com.mika.common.AppIdentity
+import com.mika.dspot.connect.ConnectStatus
+import com.mika.dspot.connect.DSpotConnectServer
 import com.mika.data.di.loader.loadAllModules
 import com.mika.domain.manager.DataStoreManager
 import com.mika.domain.mediaservice.handler.MediaPlayerHandler
+import com.mika.domain.mediaservice.handler.PlayerEvent
 import com.mika.domain.mediaservice.handler.ToastType
 import com.mika.domain.notification.DesktopNotificationManager
 import com.mika.data.io.getHomeFolderPath
@@ -300,12 +303,54 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
     Runtime.getRuntime().addShutdownHook(
         Thread({
             runCatching {
+                DSpotConnectServer.stop()
                 mediaPlayerHandler.release()
             }
         }, "DSpot-Shutdown-Hook")
     )
 
     val sharedViewModel = getKoin().get<SharedViewModel>()
+    DSpotConnectServer.start(
+        onStatus = {
+            val song = mediaPlayerHandler.nowPlayingState.value?.songEntity
+            ConnectStatus(
+                deviceName = System.getenv("COMPUTERNAME")?.takeIf(String::isNotBlank) ?: "D-Spot Desktop",
+                title = song?.title.orEmpty(),
+                artist = song?.artistName?.joinToString(", ").orEmpty(),
+                videoId = song?.videoId.orEmpty(),
+                thumbnail = song?.thumbnails.orEmpty(),
+                isPlaying = mediaPlayerHandler.controlState.value.isPlaying,
+                volume = (mediaPlayerHandler.controlState.value.volume * 100).toInt().coerceIn(0, 100),
+                positionMs = mediaPlayerHandler.player.currentPosition.coerceAtLeast(0L),
+                durationMs = mediaPlayerHandler.player.duration.coerceAtLeast(0L),
+            )
+        },
+        onCommand = { command ->
+            CoroutineScope(Dispatchers.IO).launch {
+                when (command.action) {
+                    "play_pause" -> mediaPlayerHandler.onPlayerEvent(PlayerEvent.PlayPause)
+                    "next" -> mediaPlayerHandler.onPlayerEvent(PlayerEvent.Next)
+                    "previous" -> mediaPlayerHandler.onPlayerEvent(PlayerEvent.Previous)
+                    "seek" -> {
+                        val percent = command.value.toFloatOrNull()?.coerceIn(0f, 100f) ?: return@launch
+                        mediaPlayerHandler.onPlayerEvent(PlayerEvent.UpdateProgress(percent))
+                    }
+                    "volume" -> {
+                        val volume = command.value.toFloatOrNull()?.coerceIn(0f, 1f) ?: return@launch
+                        mediaPlayerHandler.onPlayerEvent(PlayerEvent.UpdateVolume(volume))
+                    }
+                    "play_track" -> {
+                        val parts = command.value.split('|', limit = 2)
+                        val videoId = parts.firstOrNull().orEmpty()
+                        if (videoId.isNotBlank()) {
+                            val positionMs = parts.getOrNull(1)?.toLongOrNull() ?: 0L
+                            sharedViewModel.playConnectTrack(videoId, positionMs)
+                        }
+                    }
+                }
+            }
+        },
+    )
     if (sharedViewModel.shouldCheckForUpdate()) {
         sharedViewModel.checkForUpdate()
     }

@@ -102,7 +102,11 @@ internal class LoginSyncHostRepositoryImpl(
     override suspend fun onPayload(payload: ByteArray): ByteArray {
         val bundle = loginSyncJson.decodeFromString(LoginBundle.serializer(), payload.decodeToString())
         restored = store.restore(bundle)
-        return loginSyncJson.encodeToString(LoginSyncAck.serializer(), LoginSyncAck(restored.map { it.name })).encodeToByteArray()
+        val mergedLibrary = if (bundle.library != null) store.librarySnapshot() else null
+        return loginSyncJson.encodeToString(
+            LoginSyncAck.serializer(),
+            LoginSyncAck(restored.map { it.name }, library = mergedLibrary),
+        ).encodeToByteArray()
     }
 
     override fun onDelivered() {

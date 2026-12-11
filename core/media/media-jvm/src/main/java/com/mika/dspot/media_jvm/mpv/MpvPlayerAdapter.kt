@@ -265,6 +265,9 @@ class MpvPlayerAdapter(
     private var retryVideoId: String? = null
     private val maxRetryCount = 2
 
+    /** SoundCloud downloads that failed in mpv, keyed to the exact file version. */
+    private val failedSoundCloudDownloads = ConcurrentHashMap<String, String>()
+
     // Playlist management
     private val playlist = mutableListOf<GenericMediaItem>()
     private var localCurrentMediaItemIndex = -1
@@ -1660,6 +1663,26 @@ class MpvPlayerAdapter(
                         }
                         val currentVideoId = playlist.getOrNull(localCurrentMediaItemIndex)?.mediaId
                         if (currentVideoId != null) {
+                            // A SoundCloud download can exist on disk yet be unplayable (for
+                            // example, a failed HTTP response saved as an .mp3). Retry once from
+                            // SoundCloud's live stream instead of repeatedly reopening that file.
+                            // Keep the fallback scoped to the broken file version so a later
+                            // replacement download can still be played locally.
+                            val localSoundCloudFile =
+                                if (currentVideoId.startsWith("sc_")) findDownloadedAudioFile(currentVideoId) else null
+                            if (localSoundCloudFile != null) {
+                                val fileVersion = soundCloudFileVersion(localSoundCloudFile)
+                                if (failedSoundCloudDownloads[currentVideoId] != fileVersion) {
+                                    failedSoundCloudDownloads[currentVideoId] = fileVersion
+                                    retryVideoId = currentVideoId
+                                    retryCount = 0
+                                    Logger.w(TAG, "SoundCloud download failed; retrying from online stream for $currentVideoId")
+                                    precachedPlayers.remove(currentVideoId)?.player?.release()
+                                    loadAndPlayTrackInternal(localCurrentMediaItemIndex, 0L, shouldPlay = true)
+                                    return@launch
+                                }
+                            }
+
                             // Reset retry count for new track
                             if (retryVideoId != currentVideoId) {
                                 retryVideoId = currentVideoId
@@ -3121,17 +3144,18 @@ class MpvPlayerAdapter(
                 dataStoreManager.watchVideoInsteadOfPlayingAudio.first() == DataStoreManager.TRUE
         val videoId = mediaItem.mediaId
 
-        // Check downloads first
-        val downloadFiles =
-            File(getDownloadPath()).listFiles()?.filter {
-                it.name.contains(videoId)
-            }
-        if (!downloadFiles.isNullOrEmpty()) {
-            val audioFile = downloadFiles.firstOrNull { !it.name.contains(MERGING_DATA_TYPE.VIDEO) }
-            if (audioFile != null && audioFile.length() > 0 && audioFile.exists()) {
+        // Check downloads first. If this exact SoundCloud file already failed in mpv, skip it
+        // and resolve a fresh online stream; ordinary downloads keep the existing local-first path.
+        val audioFile = findDownloadedAudioFile(videoId)
+        if (audioFile != null) {
+            val failedVersion = failedSoundCloudDownloads[videoId]
+            val isKnownBadSoundCloudFile =
+                videoId.startsWith("sc_") && failedVersion == soundCloudFileVersion(audioFile)
+            if (!isKnownBadSoundCloudFile) {
                 // mpv accepts absolute file paths directly
                 return PlayableSource(isVideo = false, url = audioFile.absolutePath)
             }
+            Logger.w(TAG, "Skipping previously failed SoundCloud download and resolving online stream for $videoId")
         }
 
         // A live broadcast is one HLS playlist carrying audio and video together: there is nothing
@@ -3230,6 +3254,14 @@ class MpvPlayerAdapter(
 
         return null
     }
+
+    private fun findDownloadedAudioFile(videoId: String): File? =
+        File(getDownloadPath()).listFiles()
+            ?.firstOrNull { it.name.contains(videoId) && !it.name.contains(MERGING_DATA_TYPE.VIDEO) }
+            ?.takeIf { it.exists() && it.isFile && it.length() > 0L }
+
+    private fun soundCloudFileVersion(file: File): String =
+        "${file.absolutePath}:${file.length()}:${file.lastModified()}"
 
     /** A live broadcast's HLS playlist, resolved afresh on every play — it expires within hours. */
     private suspend fun liveStreamSource(

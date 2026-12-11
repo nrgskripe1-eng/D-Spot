@@ -57,7 +57,11 @@ import com.mika.dspot.ui.component.SettingGroup
 import com.mika.dspot.ui.component.SettingItem
 import com.mika.dspot.ui.component.YouTubeAccountDialog
 import com.mika.dspot.ui.icon.AutoGraph
+import com.mika.dspot.ui.icon.ArrowForwardIos
+import com.mika.dspot.ui.icon.GraphicEq
+import com.mika.dspot.ui.icon.MusicCast
 import com.mika.dspot.ui.icon.Person
+import com.mika.dspot.ui.icon.PlayCircle
 import com.mika.dspot.ui.icon.SimpIcons
 import com.mika.dspot.ui.navigation.destination.home.AnalyticsDestination
 import com.mika.dspot.ui.navigation.destination.home.HomeDestination
@@ -242,23 +246,70 @@ fun AccountHubScreen(
                         }
                     }
                 }
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = stringResource(Res.string.account),
-                            style = typo().titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                    ),
-                )
+                if (getPlatform() != Platform.Desktop) {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text = stringResource(Res.string.account),
+                                style = typo().titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = Color.Transparent,
+                        ),
+                    )
+                }
             }
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { contentPadding ->
+        if (getPlatform() == Platform.Desktop) {
+            DesktopAccountSettings(
+                modifier = Modifier.fillMaxSize().padding(contentPadding),
+                accountName = accountInfo?.first?.takeIf { it.isNotEmpty() }
+                    ?: stringResource(Res.string.account),
+                avatarUrl = accountInfo?.second,
+                isYouTubeLoggedIn = isYouTubeLoggedIn == DataStoreManager.TRUE,
+                sendData = sendData to { settingsViewModel.setSendBackToGoogle(it) },
+                spotifyLoggedIn = spotifyLoggedIn,
+                spotifyLyrics = spotifyLyrics,
+                spotifyCanvas = spotifyCanvas,
+                animatedArtwork = amAnimatedArtwork,
+                lastfmAvailable = settingsViewModel.lastfmAvailable,
+                lastfmLoggedIn = lastfmLoggedIn,
+                lastfmUsername = lastfmUsername,
+                lastfmScrobbleEnabled = lastfmScrobbleEnabled,
+                onAnalytics = { navController.navigate(AnalyticsDestination) },
+                onManageYouTube = {
+                    settingsViewModel.getAllGoogleAccount()
+                    showYouTubeAccountDialog = true
+                },
+                onSpotifyLogin = {
+                    if (spotifyLoggedIn) {
+                        settingsViewModel.confirmLogOut(
+                            confirmLabel = runBlocking { getString(Res.string.log_out_from_spotify) },
+                        ) { settingsViewModel.setSpotifyLogIn(false) }
+                    } else {
+                        navController.navigate(SpotifyLoginDestination)
+                    }
+                },
+                onSpotifyLyricsChanged = { settingsViewModel.setSpotifyLyrics(it) },
+                onSpotifyCanvasChanged = { settingsViewModel.setSpotifyCanvas(it) },
+                onAnimatedArtworkChanged = { settingsViewModel.setAMAnimatedArtwork(it) },
+                onLastfmLogin = {
+                    if (lastfmLoggedIn) {
+                        settingsViewModel.confirmLogOut(
+                            confirmLabel = runBlocking { getString(Res.string.log_out_from_lastfm) },
+                        ) { settingsViewModel.logOutLastfm() }
+                    } else {
+                        navController.navigate(LastfmLoginDestination)
+                    }
+                },
+                onLastfmScrobbleChanged = { settingsViewModel.setLastfmScrobbleEnabled(it) },
+            )
+        } else {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -499,6 +550,441 @@ fun AccountHubScreen(
                 Spacer(Modifier.height(16.dp))
             }
         }
+        }
+    }
+}
+
+private enum class DesktopAccountSection(val label: String) {
+    OVERVIEW("Overview"),
+    YOUTUBE("YouTube"),
+    SPOTIFY("Spotify"),
+    LASTFM("Last.fm"),
+}
+
+@Composable
+private fun DesktopAccountSettings(
+    modifier: Modifier,
+    accountName: String,
+    avatarUrl: String?,
+    isYouTubeLoggedIn: Boolean,
+    sendData: Pair<Boolean, (Boolean) -> Unit>,
+    spotifyLoggedIn: Boolean,
+    spotifyLyrics: Boolean,
+    spotifyCanvas: Boolean,
+    animatedArtwork: Boolean,
+    lastfmAvailable: Boolean,
+    lastfmLoggedIn: Boolean,
+    lastfmUsername: String,
+    lastfmScrobbleEnabled: Boolean,
+    onAnalytics: () -> Unit,
+    onManageYouTube: () -> Unit,
+    onSpotifyLogin: () -> Unit,
+    onSpotifyLyricsChanged: (Boolean) -> Unit,
+    onSpotifyCanvasChanged: (Boolean) -> Unit,
+    onAnimatedArtworkChanged: (Boolean) -> Unit,
+    onLastfmLogin: () -> Unit,
+    onLastfmScrobbleChanged: (Boolean) -> Unit,
+) {
+    var selectedSectionName by rememberSaveable { mutableStateOf(DesktopAccountSection.YOUTUBE.name) }
+    val selectedSection = DesktopAccountSection.values().firstOrNull { it.name == selectedSectionName }
+        ?: DesktopAccountSection.OVERVIEW
+
+    Row(
+        modifier = modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(24.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(
+            modifier = Modifier.width(220.dp).padding(top = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = stringResource(Res.string.account),
+                style = typo().titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(start = 14.dp, bottom = 14.dp),
+            )
+            DesktopAccountSection.values()
+                .filter { lastfmAvailable || it != DesktopAccountSection.LASTFM }
+                .forEach { section ->
+                    val selected = section == selectedSection
+                    val icon = when (section) {
+                        DesktopAccountSection.OVERVIEW -> SimpIcons.AutoGraph
+                        DesktopAccountSection.YOUTUBE -> SimpIcons.PlayCircle
+                        DesktopAccountSection.SPOTIFY -> SimpIcons.MusicCast
+                        DesktopAccountSection.LASTFM -> SimpIcons.GraphicEq
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().clickable { selectedSectionName = section.name },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                        else Color.Transparent,
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = section.label,
+                                style = typo().bodyMedium,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                imageVector = SimpIcons.ArrowForwardIos,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    }
+                }
+        }
+
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (selectedSection != DesktopAccountSection.YOUTUBE) item {
+                Text(
+                    text = selectedSection.label,
+                    style = typo().headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
+            when (selectedSection) {
+                DesktopAccountSection.OVERVIEW -> {
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Card(
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(20.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (!avatarUrl.isNullOrEmpty()) {
+                                        AsyncImage(
+                                            model = ImageRequest.Builder(LocalPlatformContext.current)
+                                                .data(avatarUrl).crossfade(300).build(),
+                                            placeholder = rememberVectorPainter(SimpIcons.Person),
+                                            error = rememberVectorPainter(SimpIcons.Person),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(56.dp).clip(CircleShape),
+                                        )
+                                    } else {
+                                        Surface(
+                                            modifier = Modifier.size(56.dp),
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(SimpIcons.Person, contentDescription = null, modifier = Modifier.size(32.dp))
+                                            }
+                                        }
+                                    }
+                                    Spacer(Modifier.width(16.dp))
+                                    Column {
+                                        Text(accountName, style = typo().titleMedium, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            text = if (isYouTubeLoggedIn) stringResource(Res.string.logged_in)
+                                            else stringResource(Res.string.sign_in),
+                                            style = typo().bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                            Card(
+                                modifier = Modifier.weight(1f).clickable(onClick = onAnalytics),
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(20.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Surface(
+                                        modifier = Modifier.size(44.dp),
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(SimpIcons.AutoGraph, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
+                                    Spacer(Modifier.width(14.dp))
+                                    Column {
+                                        Text(stringResource(Res.string.analytics), style = typo().titleSmall, fontWeight = FontWeight.SemiBold)
+                                        Text("Your listening trends and insights", style = typo().bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            DesktopServiceShortcut(
+                                title = "YouTube",
+                                status = if (isYouTubeLoggedIn) stringResource(Res.string.logged_in) else stringResource(Res.string.sign_in),
+                                modifier = Modifier.weight(1f),
+                                onClick = { selectedSectionName = DesktopAccountSection.YOUTUBE.name },
+                            )
+                            DesktopServiceShortcut(
+                                title = "Spotify",
+                                status = if (spotifyLoggedIn) stringResource(Res.string.logged_in) else "Not connected",
+                                modifier = Modifier.weight(1f),
+                                onClick = { selectedSectionName = DesktopAccountSection.SPOTIFY.name },
+                            )
+                            if (lastfmAvailable) {
+                                DesktopServiceShortcut(
+                                    title = "Last.fm",
+                                    status = if (lastfmLoggedIn) stringResource(Res.string.logged_in) else "Not connected",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { selectedSectionName = DesktopAccountSection.LASTFM.name },
+                                )
+                            }
+                        }
+                    }
+                }
+                DesktopAccountSection.YOUTUBE -> item {
+                    DesktopYouTubePanel(
+                        accountName = accountName,
+                        avatarUrl = avatarUrl,
+                        connected = isYouTubeLoggedIn,
+                        sendData = sendData,
+                        lastfmAvailable = lastfmAvailable,
+                        spotifyLoggedIn = spotifyLoggedIn,
+                        lastfmLoggedIn = lastfmLoggedIn,
+                        onManageYouTube = onManageYouTube,
+                        onSendDataChanged = sendData.second,
+                        onSpotify = { selectedSectionName = DesktopAccountSection.SPOTIFY.name },
+                        onLastfm = { selectedSectionName = DesktopAccountSection.LASTFM.name },
+                    )
+                }
+                DesktopAccountSection.SPOTIFY -> item {
+                    SettingGroup(title = stringResource(Res.string.spotify)) {
+                        SettingItem(
+                            title = if (spotifyLoggedIn) stringResource(Res.string.log_out_from_spotify) else stringResource(Res.string.log_in_to_spotify),
+                            subtitle = if (spotifyLoggedIn) stringResource(Res.string.logged_in) else "Sync lyrics and Canvas",
+                            onClick = onSpotifyLogin,
+                        )
+                        SettingItem(title = stringResource(Res.string.enable_spotify_lyrics), subtitle = stringResource(Res.string.spotify_lyrícs_info), switch = spotifyLyrics to onSpotifyLyricsChanged, isEnable = spotifyLoggedIn)
+                        SettingItem(title = stringResource(Res.string.enable_canvas), subtitle = stringResource(Res.string.canvas_info), switch = spotifyCanvas to onSpotifyCanvasChanged, isEnable = spotifyLoggedIn)
+                        SettingItem(title = stringResource(Res.string.enable_animated_artwork), subtitle = stringResource(Res.string.animated_artwork_info), switch = animatedArtwork to onAnimatedArtworkChanged)
+                    }
+                }
+                DesktopAccountSection.LASTFM -> if (lastfmAvailable) item {
+                    LastfmSettingsGroup(lastfmLoggedIn, lastfmUsername, lastfmScrobbleEnabled, onLastfmLogin, onLastfmScrobbleChanged)
+                }
+            }
+            item { Spacer(Modifier.height(16.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun DesktopYouTubePanel(
+    accountName: String,
+    avatarUrl: String?,
+    connected: Boolean,
+    sendData: Pair<Boolean, (Boolean) -> Unit>,
+    lastfmAvailable: Boolean,
+    spotifyLoggedIn: Boolean,
+    lastfmLoggedIn: Boolean,
+    onManageYouTube: () -> Unit,
+    onSendDataChanged: (Boolean) -> Unit,
+    onSpotify: () -> Unit,
+    onLastfm: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(
+                imageVector = SimpIcons.PlayCircle,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(28.dp),
+            )
+            Text("YouTube", style = typo().headlineSmall, fontWeight = FontWeight.Bold)
+            Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        Modifier.size(8.dp).clip(CircleShape).background(
+                            if (connected) Color(0xFF50C878) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    )
+                    Text(
+                        text = if (connected) stringResource(Res.string.logged_in) else stringResource(Res.string.sign_in),
+                        style = typo().bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!avatarUrl.isNullOrEmpty()) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(LocalPlatformContext.current).data(avatarUrl).crossfade(300).build(),
+                        placeholder = rememberVectorPainter(SimpIcons.Person),
+                        error = rememberVectorPainter(SimpIcons.Person),
+                        contentDescription = null,
+                        modifier = Modifier.size(52.dp).clip(CircleShape),
+                    )
+                } else {
+                    Surface(
+                        modifier = Modifier.size(52.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(SimpIcons.Person, contentDescription = null, modifier = Modifier.size(30.dp))
+                        }
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(accountName, style = typo().titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = if (connected) stringResource(Res.string.logged_in) else stringResource(Res.string.sign_in),
+                        style = typo().bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = onManageYouTube) {
+                    Text(stringResource(Res.string.manage_your_youtube_accounts))
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        ) {
+            SettingItem(
+                title = stringResource(Res.string.send_back_listening_data_to_google),
+                subtitle = stringResource(Res.string.upload_your_listening_history_to_youtube_music_server_it_will_make_yt_music_recommendation_system_better_working_only_if_logged_in),
+                smallSubtitle = true,
+                switch = sendData.first to onSendDataChanged,
+            )
+        }
+
+        if (lastfmAvailable) {
+            Text(
+                text = "Other services",
+                style = typo().titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                DesktopOtherServiceRow("Spotify", if (spotifyLoggedIn) stringResource(Res.string.logged_in) else "Not connected", SimpIcons.MusicCast, onSpotify)
+                DesktopOtherServiceRow("Last.fm", if (lastfmLoggedIn) stringResource(Res.string.logged_in) else "Not connected", SimpIcons.GraphicEq, onLastfm)
+            }
+        } else {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                DesktopOtherServiceRow("Spotify", if (spotifyLoggedIn) stringResource(Res.string.logged_in) else "Not connected", SimpIcons.MusicCast, onSpotify)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DesktopOtherServiceRow(
+    title: String,
+    status: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        Text(title, style = typo().titleSmall, fontWeight = FontWeight.SemiBold)
+        Text(status, style = typo().bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Icon(SimpIcons.ArrowForwardIos, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+    }
+}
+
+@Composable
+private fun DesktopServiceShortcut(
+    title: String,
+    status: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Card(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(title, style = typo().titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(status, style = typo().bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun LastfmSettingsGroup(
+    loggedIn: Boolean,
+    username: String,
+    scrobbleEnabled: Boolean,
+    onLogin: () -> Unit,
+    onScrobbleChanged: (Boolean) -> Unit,
+) {
+    SettingGroup(title = stringResource(Res.string.lastfm_integration)) {
+        SettingItem(
+            title = if (loggedIn) stringResource(Res.string.log_out_from_lastfm) else stringResource(Res.string.log_in_to_lastfm),
+            subtitle = if (loggedIn) stringResource(Res.string.logged_in_as, username) else "Scrobble your listening history",
+            onClick = onLogin,
+        )
+        SettingItem(
+            title = stringResource(Res.string.enable_scrobbling),
+            subtitle = stringResource(Res.string.scrobbling_info),
+            switch = scrobbleEnabled to onScrobbleChanged,
+            isEnable = loggedIn,
+        )
     }
 }
 

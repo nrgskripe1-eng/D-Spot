@@ -2,6 +2,7 @@ package com.mika.dspot.expect
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Environment
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
@@ -98,6 +99,12 @@ actual fun startInAppUpdate(
             }
             conn.disconnect()
 
+            val validationError = validateDownloadedApk(context, targetFile, fileName)
+            if (validationError != null) {
+                targetFile.delete()
+                throw IllegalStateException(validationError)
+            }
+
             Logger.d("AppUpdater", "Android APK downloaded successfully to: ${targetFile.absolutePath}")
             onProgress(UpdateDownloadState.ReadyToInstall(targetFile.absolutePath))
         } catch (e: Exception) {
@@ -142,13 +149,57 @@ actual fun getDownloadedUpdatePath(fileName: String): String? {
     return try {
         val context: Context = getKoin().get()
         val file = File(getAndroidUpdateDir(context), fileName)
-        if (file.exists() && file.length() > 1024L * 1024L) {
-            file.absolutePath
+        if (!file.exists()) return null
+        if (file.length() <= 1024L * 1024L || validateDownloadedApk(context, file, fileName) != null) {
+            file.delete()
+            return null
+        }
+        file.absolutePath
+    } catch (_: Exception) {
+        null
+    }
+}
+
+actual fun getInstalledAppVersionName(): String? {
+    return try {
+        val context: Context = getKoin().get()
+        @Suppress("DEPRECATION")
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    } catch (e: Exception) {
+        Logger.e("AppUpdater", "Could not read installed Android version: ${e.message}")
+        null
+    }
+}
+
+private fun validateDownloadedApk(context: Context, file: File, requestedFileName: String): String? {
+    val archive = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+        ?: return "Downloaded APK is invalid. Please download the update again."
+    if (archive.packageName != context.packageName) {
+        return "Downloaded APK is for a different app. Please download the update again."
+    }
+
+    val expectedVersion = requestedFileName
+        .removePrefix("D-Spot-")
+        .removeSuffix(".apk")
+        .removePrefix("v")
+    val archivedVersion = archive.versionName?.removePrefix("v")
+    if (archivedVersion != expectedVersion) {
+        return "Downloaded APK version does not match the update ($expectedVersion). Please download it again."
+    }
+
+    return try {
+        @Suppress("DEPRECATION")
+        val installed = context.packageManager.getPackageInfo(context.packageName, 0)
+        val archivedCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) archive.longVersionCode else archive.versionCode.toLong()
+        val installedCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) installed.longVersionCode else installed.versionCode.toLong()
+        if (archivedCode <= installedCode) {
+            "This update is not newer than the installed app. Refresh the update list and try again."
         } else {
             null
         }
-    } catch (_: Exception) {
-        null
+    } catch (e: Exception) {
+        Logger.e("AppUpdater", "Could not compare Android APK versions: ${e.message}")
+        "Could not verify the downloaded APK. Please try again."
     }
 }
 

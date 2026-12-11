@@ -96,6 +96,7 @@ import com.mika.dspot.ui.icon.Repeat
 import com.mika.dspot.ui.icon.RepeatOne
 import com.mika.dspot.ui.icon.Shuffle
 import com.mika.dspot.ui.icon.SimpIcons
+import com.mika.dspot.ui.icon.Smartphone
 import com.mika.dspot.ui.icon.SkipNext
 import com.mika.dspot.ui.icon.SkipPrevious
 import com.mika.dspot.ui.icon.VolumeDown
@@ -139,6 +140,7 @@ fun DesktopFloatingPlayerBar(
     onClick:          () -> Unit = {},
     onClose:          () -> Unit = {},
     onQueueClick:     () -> Unit = {},
+    onConnectClick:   () -> Unit = {},
 ) {
     // ── Entry animation ────────────────────────────────────────────────────────
     val translateY = remember { Animatable(18f) }
@@ -263,6 +265,7 @@ fun DesktopFloatingPlayerBar(
                         volume       = controllerState.volume,
                         onUIEvent    = onUIEvent,
                         onQueueClick = onQueueClick,
+                        onConnectClick = onConnectClick,
                         onClose      = onClose,
                     )
                 }
@@ -501,6 +504,7 @@ private fun RightZone(
     volume:       Float = 1f,
     onUIEvent:    (UIEvent) -> Unit,
     onQueueClick: () -> Unit,
+    onConnectClick: () -> Unit,
     onClose:      () -> Unit,
 ) {
     var showVolumePopup by remember { mutableStateOf(false) }
@@ -529,6 +533,15 @@ private fun RightZone(
                 contentDescription = "Queue",
                 tint               = FpFg3,
                 modifier           = Modifier.size(16.dp),
+            )
+        }
+
+        RightZoneIconSlot(onClick = onConnectClick) {
+            Icon(
+                imageVector = SimpIcons.Smartphone,
+                contentDescription = "Connect to a device",
+                tint = FpFg2,
+                modifier = Modifier.size(16.dp),
             )
         }
 

@@ -8,10 +8,12 @@ import com.mika.domain.data.model.metadata.Lyrics
 import com.mika.domain.data.model.streams.TimeLine
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 actual fun MediaPlayerView(
     url: String,
     modifier: Modifier,
     cropToBounds: Boolean,
+    onVideoAspectRatioChanged: (Float) -> Unit,
     onFirstFrame: () -> Unit,
 ) {
     Box(modifier = modifier)

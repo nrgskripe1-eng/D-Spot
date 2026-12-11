@@ -27,6 +27,7 @@ internal class LoginSyncSenderRepositoryImpl(
         val payload = loginSyncJson.encodeToString(LoginBundle.serializer(), store.bundle(services)).encodeToByteArray()
         val reply = transport { client.send(payload) }
         val ack = loginSyncJson.decodeFromString(LoginSyncAck.serializer(), reply.decodeToString())
+        ack.library?.let { store.applyLibrarySnapshot(it) }
         return ack.services.mapNotNull { name -> LoginSyncService.entries.firstOrNull { it.name == name } }
     }
 

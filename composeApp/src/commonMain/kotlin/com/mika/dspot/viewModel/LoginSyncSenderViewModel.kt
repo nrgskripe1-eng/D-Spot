@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Android: scans the Desktop's QR, asks the user to trust it, sends the chosen sign-ins. */
+/** Android: scans the Desktop's QR, asks the user to trust it, and sends the selected sync data. */
 class LoginSyncSenderViewModel(
     private val repository: LoginSyncSenderRepository,
 ) : ViewModel() {

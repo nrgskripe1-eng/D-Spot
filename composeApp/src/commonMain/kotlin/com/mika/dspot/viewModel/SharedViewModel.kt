@@ -708,7 +708,7 @@ class SharedViewModel(
                         "8-bit", "ringtone",
                     )
                     val mainArtistLower = trackArtist.substringBefore(",").trim().lowercase()
-                    var matchedId: String? = null
+                    var matchedSong: com.mika.domain.data.model.searchResult.songs.SongsResult? = null
                     searchRepo.getSearchDataSong(query).collect { res ->
                         if (res is Resource.Success<*>) {
                             @Suppress("UNCHECKED_CAST")
@@ -729,10 +729,23 @@ class SharedViewModel(
                                 val songTitle = (song.title ?: "").lowercase()
                                 songTitle.contains(spTitleLower) || spTitleLower.contains(songTitle)
                             } ?: strictFiltered.firstOrNull()
-                            matchedId = best?.videoId
+                            matchedSong = best
                         }
                     }
-                    if (matchedId != null) loadSharedMediaItem(matchedId!!) else onNavigateSearch(query)
+                    matchedSong?.let { song ->
+                        val track = song.toTrack()
+                        mediaPlayerHandler.setQueueData(
+                            QueueData.Data(
+                                listTracks = arrayListOf(track),
+                                firstPlayedTrack = track,
+                                playlistId = "RDAMVM${track.videoId}",
+                                playlistName = getString(Res.string.shared),
+                                playlistType = PlaylistType.RADIO,
+                                continuation = null,
+                            ),
+                        )
+                        loadMediaItemFromTrack(track, SONG_CLICK)
+                    } ?: onNavigateSearch(query)
                 }
                 "artist" -> {
                     var channelId: String? = null
@@ -1249,6 +1262,24 @@ class SharedViewModel(
                 }
             }
         }
+
+    /** Load a track sent by a paired D-Spot device and resume near its reported position. */
+    fun playConnectTrack(videoId: String, positionMs: Long = 0L) {
+        viewModelScope.launch {
+            val track = streamRepository.getFullMetadata(videoId).firstOrNull()?.data ?: return@launch
+            loadMediaItemFromTrack(track, SONG_CLICK)
+            if (positionMs <= 0L) return@launch
+            repeat(40) {
+                val playingId = nowPlayingState.value?.songEntity?.videoId
+                val duration = timeline.value.total
+                if (playingId == videoId && duration > 0L) {
+                    onUIEvent(UIEvent.UpdateProgress(positionMs.coerceIn(0L, duration).toFloat() / duration * 100f))
+                    return@launch
+                }
+                kotlinx.coroutines.delay(250)
+            }
+        }
+    }
 
     override fun onCleared() {
         Logger.w("Check onCleared", "onCleared")

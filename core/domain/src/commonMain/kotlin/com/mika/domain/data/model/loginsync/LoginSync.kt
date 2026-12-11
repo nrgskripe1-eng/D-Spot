@@ -8,6 +8,7 @@ enum class LoginSyncService(
     SPOTIFY("Spotify"),
     DISCORD("Discord"),
     LASTFM("Last.fm"),
+    LIBRARY("Library and activity"),
 }
 
 /** The computer the phone is about to trust, as the computer names itself. */

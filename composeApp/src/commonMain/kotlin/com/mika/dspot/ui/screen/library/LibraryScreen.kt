@@ -10,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -58,7 +57,6 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
@@ -265,20 +263,13 @@ fun LibraryScreen(
                             }
                         }
                 }
-                // Desktop windows run wide; this tab keeps to the floating capsule player's width
-                // so its cards line up with the capsule instead of stretching edge to edge. Done
-                // as content padding rather than by narrowing the list, so the side gutters stay
-                // part of it and the wheel still scrolls there.
-                BoxWithConstraints(Modifier.fillMaxSize()) {
+                // Desktop uses the available window width with a small page gutter. The Android
+                // layout keeps its existing edge-to-edge content padding.
+                Box(Modifier.fillMaxSize()) {
                     val layoutDirection = LocalLayoutDirection.current
                     val innerStart = innerPadding.calculateStartPadding(layoutDirection)
                     val innerEnd = innerPadding.calculateEndPadding(layoutDirection)
-                    val sideInset =
-                        if (getPlatform() == Platform.Desktop) {
-                            ((maxWidth - innerStart - innerEnd - YOUR_LIBRARY_MAX_WIDTH) / 2).coerceAtLeast(0.dp)
-                        } else {
-                            0.dp
-                        }
+                    val sideInset = if (getPlatform() == Platform.Desktop) 10.dp else 0.dp
                     LazyColumn(
                         contentPadding =
                             innerPadding.copy(
@@ -716,12 +707,3 @@ fun LibraryScreen(
         }
     }
 }
-
-/**
- * How wide the Your Library tab may get on Desktop: the floating capsule player's own width plus
- * the 10dp gutter every row of this list already carries, so the cards' edges land on the
- * capsule's. The capsule has no width constant of its own — `MiniPlayer`'s Desktop row sums to
- * 16 + 200 (controls) + 29 (divider) + 300 (track) + 29 (divider) + 232 (heart cell 40 + four
- * 48dp icon buttons) + 16 = 822dp — so this must follow if that row changes.
- */
-private val YOUR_LIBRARY_MAX_WIDTH = 842.dp

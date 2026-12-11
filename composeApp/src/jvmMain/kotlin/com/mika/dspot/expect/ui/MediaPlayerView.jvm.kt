@@ -15,12 +15,14 @@ actual fun MediaPlayerView(
     url: String,
     modifier: Modifier,
     cropToBounds: Boolean,
+    onVideoAspectRatioChanged: (Float) -> Unit,
     onFirstFrame: () -> Unit,
 ) {
     MediaPlayerViewWithUrl(
         url = url,
         modifier = modifier,
         cropToBounds = cropToBounds,
+        onVideoAspectRatioChanged = onVideoAspectRatioChanged,
         onFirstFrame = onFirstFrame,
     )
 }

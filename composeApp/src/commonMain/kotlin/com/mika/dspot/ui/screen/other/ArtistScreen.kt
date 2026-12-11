@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -63,15 +62,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
@@ -111,6 +106,7 @@ import com.mika.dspot.extension.rgbFactor
 import com.mika.dspot.extension.rememberPaletteColor
 import com.mika.dspot.extension.toSquareThumbnailUrl
 import com.mika.dspot.ui.component.AddToPlaylistModalBottomSheet
+import com.mika.dspot.ui.component.AdaptiveArtistBackground
 import com.mika.dspot.ui.component.CenterLoadingBox
 import com.mika.dspot.ui.component.rememberHolderPainter
 import com.mika.dspot.ui.component.DescriptionView
@@ -218,8 +214,8 @@ fun ArtistScreen(
         }
     }
 
-    // The mobile header follows the window aspect ratio. Desktop uses a shorter wide banner so
-    // the artist controls and content stay visible without a phone-sized hero taking over the page.
+    // Mobile follows the window aspect ratio. Desktop uses a full-bleed banner whose height adapts
+    // to the artist artwork/video ratio and the available window height.
     val screenInfo = getScreenSizeInfo()
     val isPortrait = screenInfo.wDP < screenInfo.hDP
     // Apple Music publishes no tall cut for an artist, so the square rendition fills the square
@@ -240,6 +236,8 @@ fun ArtistScreen(
     var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var paletteGeneratedFor by remember { mutableStateOf<String?>(null) }
     val currentImageUrl = (artistScreenState as? ArtistScreenState.Success)?.data?.imageUrl
+    var imageAspectRatio by remember(currentImageUrl, isPortrait) { mutableStateOf<Float?>(null) }
+    var videoAspectRatio by remember(headerVideoUrl, isPortrait) { mutableStateOf<Float?>(null) }
 
     LaunchedEffect(bitmap) {
         val bm = bitmap
@@ -319,33 +317,31 @@ fun ArtistScreen(
                                     state.data.imageUrl?.let {
                                         if (isPortrait) it.toSquareThumbnailUrl() else it
                                     }
-                                Box(
+                                val heroHeightFraction = when {
+                                    isDesktop -> 0.42f
+                                    isPortrait -> 0.32f
+                                    else -> 0.38f
+                                }
+                                val heroAspectRatio =
+                                    if (headerVideoUrl != null) {
+                                        videoAspectRatio ?: if (isPortrait) 1f else (16f / 9f)
+                                    } else {
+                                        imageAspectRatio ?: if (isPortrait) 1f else 2.4f
+                                    }
+                                AdaptiveArtistBackground(
                                     modifier =
                                         Modifier
                                             .fillMaxWidth()
-                                            .then(
-                                                if (isPortrait) {
-                                                    Modifier.aspectRatio(1f)
-                                                } else if (isDesktop) {
-                                                    Modifier.height((screenInfo.wDP / 3.6f).coerceIn(280f, 360f).dp)
-                                                } else {
-                                                    // The banner's own shape, so it is shown whole instead of
-                                                    // cropped into a fixed hDP/2 strip. 2.4:1 (YouTube's
-                                                    // w2880-h1200) until it decodes; a square bitmap left over
-                                                    // from portrait is ignored so the frame never goes square.
-                                                    Modifier.aspectRatio(
-                                                        bitmap?.takeIf { it.width > it.height }?.let { it.width.toFloat() / it.height } ?: 2.4f,
-                                                    )
-                                                },
-                                            ),
-                                ) {
+                                            .height((screenInfo.hDP * heroHeightFraction).dp),
+                                    sourceAspectRatio = heroAspectRatio,
+                                    backgroundColor = mutedPaletteBg,
+                                    focalPoint = Offset(0.5f, 0.36f),
+                                ) { adaptiveMediaModifier ->
                                     // Inner Box — backdrop SOURCE (artwork + video + overlays, NO glass)
                                     Box(
                                         modifier =
                                             Modifier
                                                 .fillMaxSize()
-                                                .background(if (isDesktop) mutedPaletteBg else Color.Transparent)
-                                                .clipToBounds()
                                                 .layerBackdrop(artworkBackdrop),
                                     ) {
                                         // Media layer (video + artwork). The video draws a black shutter
@@ -353,11 +349,6 @@ fun ArtistScreen(
                                         // then and only fades out after — hiding the artwork the moment the
                                         // video's url arrived flashed the header black.
                                         Box(modifier = Modifier.fillMaxSize()) {
-                                            // The desktop image must match the whole hero bounds. A
-                                            // fit/aspect-ratio child here leaves a small floating
-                                            // thumbnail instead of the full-width cover background.
-                                            val heroMediaModifier =
-                                                if (isDesktop) Modifier.matchParentSize() else Modifier.fillMaxSize()
                                             var videoShown by remember(headerVideoUrl) { mutableStateOf(false) }
                                             val artworkAlpha by animateFloatAsState(
                                                 targetValue = if (headerVideoUrl != null && videoShown) 0f else 1f,
@@ -366,88 +357,51 @@ fun ArtistScreen(
                                             )
                                             // The artist's animated artwork plays AS the background when
                                             // there is one; otherwise the static artwork above shows.
-                                            headerVideoUrl?.let { videoUrl ->
-                                                // cropToBounds center scale-to-covers it into the header
-                                                // frame (ContentScale.Crop): true video aspect ratio, no
-                                                // stretch, overflow clipped — which is what absorbs the
-                                                // difference between the rendition and the frame.
-                                                MediaPlayerView(
-                                                    url = videoUrl,
-                                                    modifier = heroMediaModifier,
-                                                    cropToBounds = true,
-                                                    onFirstFrame = { videoShown = true },
-                                                )
-                                            }
-                                            AsyncImage(
-                                                model =
-                                                    ImageRequest
-                                                        .Builder(LocalPlatformContext.current)
-                                                        .data(headerImageUrl)
-                                                        .diskCachePolicy(CachePolicy.ENABLED)
-                                                        .memoryCachePolicy(CachePolicy.ENABLED)
-                                                        .diskCacheKey(headerImageUrl)
-                                                        .memoryCacheKey(headerImageUrl)
-                                                        .crossfade(550)
-                                                        .build(),
-                                                placeholder = rememberHolderPainter(),
-                                                error = rememberHolderPainter(),
-                                                contentDescription = null,
-                                                // The desktop cover fills the hero. The mobile portrait
-                                                // frame uses FillWidth for its square source.
-                                                contentScale =
-                                                    when {
-                                                        isPortrait -> ContentScale.FillWidth
-                                                        isDesktop -> ContentScale.Crop
-                                                        else -> ContentScale.Crop
-                                                    },
-                                                alignment = Alignment.Center,
-                                                // Always decoded so the page background color can be extracted
-                                                // from the artwork palette, even when the video is playing.
-                                                onSuccess = {
-                                                    bitmap = it.result.image.toImageBitmap()
-                                                },
-                                                // Faded out (but still decoded above) once the video has drawn
-                                                // its first frame. No video -> artwork is shown.
-                                                modifier =
-                                                    heroMediaModifier
-                                                        .graphicsLayer { alpha = artworkAlpha },
-                                            )
-                                            // The artwork's bottom 200dp melts into the page through a
-                                            // Modifier.blur copy of it, faded in by a DstIn gradient. At
-                                            // the top of the ramp the copy is fully transparent, so there
-                                            // is no seam — haze's HazeProgressive drew a visible line
-                                            // there on Android (and crashes on skiko). Below Android 12
-                                            // blur is a no-op and the copy is pixel-identical to the
-                                            // artwork, leaving just the colour scrim. Fades with the
-                                            // artwork, and is dropped once the video has taken over.
-                                            if (artworkAlpha > 0f && !isDesktop) {
+                                            Box(adaptiveMediaModifier) {
+                                                headerVideoUrl?.let { videoUrl ->
+                                                    MediaPlayerView(
+                                                        url = videoUrl,
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        cropToBounds = true,
+                                                        onVideoAspectRatioChanged = { aspectRatio ->
+                                                            if (aspectRatio.isFinite() && aspectRatio > 0f) {
+                                                                videoAspectRatio = aspectRatio
+                                                            }
+                                                        },
+                                                        onFirstFrame = { videoShown = true },
+                                                    )
+                                                }
                                                 AsyncImage(
                                                     model =
                                                         ImageRequest
                                                             .Builder(LocalPlatformContext.current)
                                                             .data(headerImageUrl)
+                                                            .diskCachePolicy(CachePolicy.ENABLED)
+                                                            .memoryCachePolicy(CachePolicy.ENABLED)
+                                                            .diskCacheKey(headerImageUrl)
+                                                            .memoryCacheKey(headerImageUrl)
                                                             .crossfade(550)
                                                             .build(),
+                                                    placeholder = rememberHolderPainter(),
+                                                    error = rememberHolderPainter(),
                                                     contentDescription = null,
-                                                     contentScale = if (isPortrait) ContentScale.FillWidth else ContentScale.Crop,
-                                                     alignment = Alignment.Center,
+                                                    contentScale = ContentScale.Crop,
+                                                    alignment = Alignment.TopStart,
+                                                    onSuccess = {
+                                                        val loadedImage = it.result.image.toImageBitmap()
+                                                        bitmap = loadedImage
+                                                        if (loadedImage.width > 0 && loadedImage.height > 0) {
+                                                            imageAspectRatio = loadedImage.width.toFloat() / loadedImage.height
+                                                        }
+                                                    },
+                                                    // Desktop artwork must occupy the complete adaptive media frame.
+                                                    // Without an explicit size, AsyncImage can report only its
+                                                    // decoded/requested dimensions, leaving a hard empty edge on
+                                                    // artists whose source rendition is smaller than the hero.
                                                     modifier =
-                                                    heroMediaModifier
-                                                            .graphicsLayer {
-                                                                compositingStrategy = CompositingStrategy.Offscreen
-                                                                alpha = artworkAlpha
-                                                            }.drawWithContent {
-                                                                drawContent()
-                                                                drawRect(
-                                                                    brush =
-                                                                        Brush.verticalGradient(
-                                                                            colors = listOf(Color.Transparent, Color.Black),
-                                                                            startY = size.height - 200.dp.toPx(),
-                                                                            endY = size.height,
-                                                                        ),
-                                                                    blendMode = BlendMode.DstIn,
-                                                                )
-                                                            }.blur(32.dp),
+                                                        Modifier
+                                                            .then(if (isDesktop) Modifier.fillMaxSize() else Modifier)
+                                                            .graphicsLayer { alpha = artworkAlpha },
                                                 )
                                             }
                                         } // end media layer
@@ -460,46 +414,55 @@ fun ArtistScreen(
                                                     .background(Color.Black.copy(alpha = 0.05f)),
                                         )
                                         if (isDesktop) {
+                                            // Soft left-side shade keeps the artist title readable without
+                                            // hiding the artwork or tinting the full banner.
                                             Box(
                                                 modifier =
                                                     Modifier
                                                         .fillMaxSize()
                                                         .background(
                                                             Brush.horizontalGradient(
-                                                                0f to mutedPaletteBg.copy(alpha = 0.72f),
-                                                                0.25f to mutedPaletteBg.copy(alpha = 0.66f),
-                                                                0.43f to mutedPaletteBg.copy(alpha = 0.42f),
-                                                                0.58f to mutedPaletteBg.copy(alpha = 0.16f),
-                                                                0.74f to Color.Transparent,
+                                                                0f to mutedPaletteBg.copy(alpha = 0.42f),
+                                                                0.24f to mutedPaletteBg.copy(alpha = 0.27f),
+                                                                0.48f to mutedPaletteBg.copy(alpha = 0.10f),
+                                                                0.72f to Color.Transparent,
                                                                 1f to Color.Transparent,
                                                             ),
                                                         ),
                                             )
+                                            // Smoothly blend the lower edge of the full-bleed artwork into
+                                            // the page background, as on the mobile artist header.
+                                            Box(
+                                                modifier =
+                                                    Modifier
+                                                        .fillMaxWidth()
+                                                        .fillMaxHeight(0.42f)
+                                                        .align(Alignment.BottomCenter)
+                                                        .background(artworkScrimBrush(mutedPaletteBg)),
+                                            )
                                         }
-                                        // Color scrim is a SEPARATE, taller box: the blur stays at 200dp so
-                                        // its cost doesn't grow, while the color gets 70% of the artwork
-                                        // to ramp over. A short ramp means a steep alpha, and a steep
-                                        // alpha is what reads as a visible edge. 70% of the frame's own
-                                        // height in both orientations — measured off the frame, since the
-                                        // landscape one now follows the banner rather than the window.
-                                        Box(
-                                            modifier =
-                                                Modifier
-                                                    .fillMaxWidth()
-                                                    .fillMaxHeight(if (isDesktop) 0.38f else 0.7f)
-                                                    .align(Alignment.BottomCenter)
-                                                    .background(artworkScrimBrush(mutedPaletteBg)),
-                                        )
+                                        // The palette-colored bottom scrim blends the artwork into the
+                                        // page background without adding a second blurred copy of the art.
+                                        if (!isDesktop) {
+                                            Box(
+                                                modifier =
+                                                    Modifier
+                                                        .fillMaxWidth()
+                                                        .fillMaxHeight(0.7f)
+                                                        .align(Alignment.BottomCenter)
+                                                        .background(artworkScrimBrush(mutedPaletteBg)),
+                                            )
+                                        }
                                         // Artist name (TEXT for now — logo image is roadmap) + subscriber · view
                                         Column(
                                             modifier =
                                                 Modifier
-                                                    .align(if (isDesktop) Alignment.CenterStart else Alignment.BottomCenter)
+                                                    .align(if (isDesktop) Alignment.BottomStart else Alignment.BottomCenter)
                                                     // Lift the mobile name + subtitle together with the action row.
                                                     .offset(y = if (isDesktop) 0.dp else (-36).dp)
-                                                    .fillMaxWidth(if (isDesktop) 0.58f else 1f)
-                                                    .padding(horizontal = if (isDesktop) 40.dp else 20.dp)
-                                                    .padding(bottom = if (isDesktop) 0.dp else 16.dp),
+                                                    .fillMaxWidth(if (isDesktop) 0.70f else 1f)
+                                                    .padding(horizontal = if (isDesktop) 32.dp else 20.dp)
+                                                    .padding(bottom = if (isDesktop) 24.dp else 16.dp),
                                             horizontalAlignment = if (isDesktop) Alignment.Start else Alignment.CenterHorizontally,
                                         ) {
                                             if (isDesktop) {
