@@ -17,9 +17,11 @@ import com.mika.domain.data.player.LiveStreamRegistry
 import com.mika.domain.manager.DataStoreManager
 import com.mika.logger.Logger
 import com.mika.media3.extension.isFullyCached
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 @UnstableApi
 internal class MergingMediaSourceFactory(
@@ -30,6 +32,18 @@ internal class MergingMediaSourceFactory(
     private val context: Context,
     private val downloadCache: Cache,
 ) : MediaSource.Factory {
+    @Volatile
+    private var watchVideoEnabled: Boolean = false
+
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+    init {
+        scope.launch {
+            dataStoreManager.watchVideoInsteadOfPlayingAudio.collectLatest { value ->
+                watchVideoEnabled = value == DataStoreManager.Values.TRUE
+            }
+        }
+    }
     override fun setDrmSessionManagerProvider(drmSessionManagerProvider: DrmSessionManagerProvider): MediaSource.Factory {
         defaultMediaSourceFactory.setDrmSessionManagerProvider(drmSessionManagerProvider)
         liveStreamMediaSourceFactory.setDrmSessionManagerProvider(drmSessionManagerProvider)
@@ -64,7 +78,7 @@ internal class MergingMediaSourceFactory(
             )
         }
         Logger.w("Merging Media Source", mediaItem.mediaMetadata.description.toString())
-        val getVideo = runBlocking(Dispatchers.IO) { dataStoreManager.watchVideoInsteadOfPlayingAudio.first() } == DataStoreManager.Values.TRUE
+        val getVideo = watchVideoEnabled
         Logger.w("Merging Media Source", getVideo.toString())
         if (mediaItem.mediaMetadata.description == MERGING_DATA_TYPE.VIDEO && getVideo && !isVideoUnreachable(mediaItem.mediaId)) {
             val videoItem =

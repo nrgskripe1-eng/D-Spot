@@ -1717,17 +1717,25 @@ internal class CrossfadeExoPlayerAdapter(
                     } else {
                         Logger.d(TAG, "Creating new player for $videoId")
 
-                        // Pre-warm the format cache so ResolvingDataSource's fast path
-                        // (DB read) fires instead of the slow path (YouTube API call).
-                        // Without this, the runBlocking inside ResolvingDataSource blocks
-                        // the ExoPlayer IO thread for 3–6 s on every cold play.
-                        warmFormatCacheIfNeeded(videoId)
+                        // Pre-warm the format cache in parallel with ExoPlayer instantiation so
+                        // ResolvingDataSource hits the fast DB-read path instead of blocking on
+                        // a cold YouTube API call.
+                        val warmJob = coroutineScope.launch(Dispatchers.IO) { warmFormatCacheIfNeeded(videoId) }
 
                         val pwf = createExoPlayerInstance()
                         player = pwf.player
                         playerFilter = pwf.filter
                         player.setMediaItem(mediaItem.toMedia3MediaItem())
+                        warmJob.join()
                         player.prepare()
+                    }
+
+                    // Pre-warm formats for the next 3 tracks in the queue so skipping feels instant.
+                    coroutineScope.launch(Dispatchers.IO) {
+                        for (offset in 1..3) {
+                            val upcoming = playlist.getOrNull(index + offset) ?: break
+                            warmFormatCacheIfNeeded(upcoming.mediaId)
+                        }
                     }
 
                     // === CAREFUL ORDER for ForwardingPlayer integration ===

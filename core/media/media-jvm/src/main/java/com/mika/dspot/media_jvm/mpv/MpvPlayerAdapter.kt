@@ -1514,8 +1514,9 @@ class MpvPlayerAdapter(
                         return@launch
                     }
 
-                    // mpv native calls on the service thread
-                    cleanupCurrentPlayerInternal()
+                    // Swap in the new player first so playback starts immediately, then release
+                    // the old player (which may be tearing down a video decoder/frame source) off-path.
+                    val oldPlayer = currentPlayer
                     currentPlayer = player
                     currentPlayerIsVideo = player.videoFrames != null
                     _currentVideoFrames.value = player.videoFrames
@@ -1540,6 +1541,12 @@ class MpvPlayerAdapter(
                         }
                     }
 
+                    if (oldPlayer != null && oldPlayer !== player) {
+                        coroutineScope.launch(Dispatchers.IO) {
+                            cleanupPlayerInternal(oldPlayer)
+                        }
+                    }
+
                     if (startPositionMs > 0) {
                         delay(100)
                         player.seekTo(startPositionMs)
@@ -1557,6 +1564,24 @@ class MpvPlayerAdapter(
 
                     // Start position updates
                     startPositionUpdates()
+
+                    // Pre-warm formats for the next 3 tracks in the queue so skipping feels instant.
+                    coroutineScope.launch(Dispatchers.IO) {
+                        for (offset in 1..3) {
+                            val upcoming = playlist.getOrNull(index + offset) ?: break
+                            val fmt = streamRepository.getNewFormat(upcoming.mediaId).lastOrNull()
+                            if (fmt?.audioUrl == null || fmt.expiredTime <= now()) {
+                                runCatching {
+                                    streamRepository.getStream(
+                                        dataStoreManager,
+                                        upcoming.mediaId,
+                                        isDownloading = false,
+                                        isVideo = false,
+                                    ).lastOrNull()
+                                }
+                            }
+                        }
+                    }
 
                     // Eagerly load audio metadata for auto crossfade / DJ mode calculations
                     if (crossfadeEnabled && (crossfadeDurationMs == DataStoreManager.CROSSFADE_DURATION_AUTO || djCrossfadeEnabled)) {
