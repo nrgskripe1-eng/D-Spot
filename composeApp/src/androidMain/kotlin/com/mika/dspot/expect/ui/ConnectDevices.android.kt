@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.mika.dspot.connect.ConnectResult
 import com.mika.dspot.connect.ConnectStatus
 import com.mika.dspot.connect.DSpotConnectClient
 import com.mika.domain.manager.DataStoreManager
@@ -47,6 +48,7 @@ import org.koin.compose.koinInject
 private const val CONNECT_HOST_KEY = "dspot_connect_host"
 private const val CONNECT_TOKEN_KEY = "dspot_connect_token"
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 actual fun ConnectDevicesDialog(
     sharedViewModel: SharedViewModel,
@@ -71,22 +73,23 @@ actual fun ConnectDevicesDialog(
     LaunchedEffect(dataStore) {
         host = dataStore.getString(CONNECT_HOST_KEY).first().orEmpty()
         token = dataStore.getString(CONNECT_TOKEN_KEY).first().orEmpty()
-        if (host.isNotBlank() && token.isNotBlank()) {
-            status = DSpotConnectClient.fetchStatus(host, token)
-            if (status == null) {
-                error = "Computer is offline. Reconnect when it is available on this Wi‑Fi."
-            }
-        }
     }
 
     LaunchedEffect(host, token) {
         while (host.isNotBlank() && token.isNotBlank()) {
-            status = DSpotConnectClient.fetchStatus(host, token)
-            if (status == null) {
-                error = "Can't reach this computer. Check that it is open and on the same Wi‑Fi."
-                break
+            when (val result = DSpotConnectClient.fetchStatusResult(host, token)) {
+                is ConnectResult.Success -> {
+                    status = result.data
+                    error = null
+                    delay(1800)
+                }
+                is ConnectResult.Failure -> {
+                    status = null
+                    error = result.message
+                    if (result.unauthorized) break
+                    delay(2500)
+                }
             }
-            delay(1800)
         }
     }
 
@@ -116,8 +119,13 @@ actual fun ConnectDevicesDialog(
                     TextButton(onClick = {
                         scope.launch {
                             error = null
-                            status = DSpotConnectClient.fetchStatus(host, token)
-                            if (status == null) error = "Computer is still offline. Check Wi‑Fi and the desktop app."
+                            when (val result = DSpotConnectClient.fetchStatusResult(host, token)) {
+                                is ConnectResult.Success -> status = result.data
+                                is ConnectResult.Failure -> {
+                                    status = null
+                                    error = result.message
+                                }
+                            }
                         }
                     }) { Text("Reconnect") }
                 }
@@ -216,16 +224,20 @@ actual fun ConnectDevicesDialog(
                             isConnecting = true
                             error = null
                             val address = host.removePrefix("http://").substringBefore(':').trim()
-                            val paired = DSpotConnectClient.pair(address, code)
-                            if (paired == null) {
-                                error = "Pairing failed. Check the IP, code, Wi‑Fi and desktop firewall."
-                            } else {
-                                host = address
-                                token = paired.token
-                                status = DSpotConnectClient.fetchStatus(address, paired.token)
-                                dataStore.putString(CONNECT_HOST_KEY, address)
-                                dataStore.putString(CONNECT_TOKEN_KEY, paired.token)
-                                if (status == null) error = "Paired, but the computer did not answer. Try again."
+                            when (val paired = DSpotConnectClient.pairResult(address, code)) {
+                                is ConnectResult.Failure -> {
+                                    error = paired.message
+                                }
+                                is ConnectResult.Success -> {
+                                    host = address
+                                    token = paired.data.token
+                                    dataStore.putString(CONNECT_HOST_KEY, address)
+                                    dataStore.putString(CONNECT_TOKEN_KEY, paired.data.token)
+                                    when (val res = DSpotConnectClient.fetchStatusResult(address, paired.data.token)) {
+                                        is ConnectResult.Success -> status = res.data
+                                        is ConnectResult.Failure -> error = res.message
+                                    }
+                                }
                             }
                             isConnecting = false
                         }

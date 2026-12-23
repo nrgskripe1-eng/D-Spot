@@ -263,19 +263,26 @@ class SoundCloudClient {
         ) ?: return null
 
         val transcodings = track.media?.transcodings ?: return null
-        val chosen =
-            transcodings.firstOrNull { it.format?.protocol == "progressive" }
-                ?: transcodings.firstOrNull { it.format?.protocol == "hls" }
-                ?: transcodings.firstOrNull()
-                ?: return null
+        val orderedTranscodings =
+            transcodings.sortedBy {
+                when (it.format?.protocol) {
+                    "progressive" -> 0
+                    "hls" -> 1
+                    else -> 2
+                }
+            }
 
-        com.mika.domain.data.player.LiveStreamRegistry.recordHlsOnly(
-            prefixedTrackId,
-            chosen.format?.protocol == "hls",
-        )
-
-        val streamResp = getWithClientId<SoundCloudStreamResponse>(chosen.url)
-        return streamResp?.url
+        for (transcoding in orderedTranscodings) {
+            if (transcoding.url.isBlank()) continue
+            val streamResp = getWithClientId<SoundCloudStreamResponse>(transcoding.url)
+            val resolvedUrl = streamResp?.url?.takeIf { it.isNotBlank() } ?: continue
+            com.mika.domain.data.player.LiveStreamRegistry.recordHlsOnly(
+                prefixedTrackId,
+                transcoding.format?.protocol == "hls",
+            )
+            return resolvedUrl
+        }
+        return null
     }
 
     suspend fun getArtistBrowse(prefixedUserId: String): ArtistBrowse? {

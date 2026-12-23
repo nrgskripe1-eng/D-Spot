@@ -45,6 +45,13 @@ actual fun ConnectDevicesDialog(
                     Text("On your phone, open the mini player’s device button and enter this address and code. Keep both devices on the same Wi‑Fi.", style = MaterialTheme.typography.bodyMedium)
                     Text("Computer address", style = MaterialTheme.typography.labelMedium)
                     Text("${state.address}:${state.port}", fontFamily = FontFamily.Monospace)
+                    if (state.alternateAddresses.isNotEmpty()) {
+                        Text(
+                            "Other local IPs: ${state.alternateAddresses.joinToString(", ")}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Text("One-time pairing code", style = MaterialTheme.typography.labelMedium)
                     Text(
                         text = state.pairingCode.ifBlank { "Paired · generate a new code to pair another phone" },

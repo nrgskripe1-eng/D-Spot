@@ -97,6 +97,28 @@ internal class StreamRepositoryImpl(
             if (videoId.startsWith(SC_ID_PREFIX)) {
                 val scStreamUrl = runCatching { soundCloudClient.getStreamUrl(videoId) }.getOrNull()
                 Logger.i("Stream", "$videoId: SoundCloud stream ${if (scStreamUrl == null) "missing" else "found"}")
+                if (!scStreamUrl.isNullOrBlank()) {
+                    insertNewFormat(
+                        NewFormatEntity(
+                            videoId = videoId,
+                            itag = 0,
+                            mimeType = "audio/mpeg",
+                            codecs = "",
+                            bitrate = null,
+                            sampleRate = null,
+                            contentLength = null,
+                            loudnessDb = null,
+                            lengthSeconds = null,
+                            playbackTrackingVideostatsPlaybackUrl = null,
+                            playbackTrackingAtrUrl = null,
+                            playbackTrackingVideostatsWatchtimeUrl = null,
+                            cpn = null,
+                            audioUrl = scStreamUrl,
+                            videoUrl = null,
+                            expiredTime = now().plusSeconds(600),
+                        ),
+                    )
+                }
                 emit(scStreamUrl)
                 return@flow
             }

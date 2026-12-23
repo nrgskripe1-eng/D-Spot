@@ -17,6 +17,7 @@ import java.util.concurrent.ThreadPoolExecutor
 
 data class ConnectDesktopState(
     val address: String = "",
+    val alternateAddresses: List<String> = emptyList(),
     val port: Int = 8765,
     val pairingCode: String = "",
     val pairedPhone: String? = null,
@@ -52,6 +53,7 @@ object DSpotConnectServer {
         statusProvider = onStatus
         commandHandler = onCommand
         if (server != null) return
+        loadPersistedToken()
         val code = newCode()
         pairingCode = code
         pairingExpiresAt = System.currentTimeMillis() + PAIRING_CODE_TTL_MS
@@ -66,10 +68,14 @@ object DSpotConnectServer {
             http.start()
             executor = pool
             server = http
+            val allAddresses = reachableAddresses().map { it.hostAddress }
+            val primary = getLocalIpAddress()
             _state.value = ConnectDesktopState(
-                address = getLocalIpAddress(),
+                address = primary,
+                alternateAddresses = allAddresses.filterNot { it == primary },
                 port = PORT,
                 pairingCode = code,
+                pairedPhone = pairedPhone,
             )
             statusMonitor = Thread({
                 while (server != null && !Thread.currentThread().isInterrupted) {
@@ -97,6 +103,7 @@ object DSpotConnectServer {
         pairingExpiresAt = System.currentTimeMillis() + PAIRING_CODE_TTL_MS
         accessToken = null
         pairedPhone = null
+        clearPersistedToken()
         lastSeenAt = 0L
         pairAttempts = 0
         _state.value = _state.value.copy(pairingCode = code, pairedPhone = null, phoneConnected = false, error = null)
@@ -117,10 +124,13 @@ object DSpotConnectServer {
         _state.value = ConnectDesktopState()
     }
 
-    fun getLocalIpAddress(): String =
-        reachableAddresses().firstOrNull { it.isPrivateAddress() }?.hostAddress
-            ?: reachableAddresses().firstOrNull()?.hostAddress
+    fun getLocalIpAddress(): String {
+        val addrs = reachableAddresses()
+        return addrs.firstOrNull { it.hostAddress.startsWith("192.168.") }?.hostAddress
+            ?: addrs.firstOrNull { it.isPrivateAddress() }?.hostAddress
+            ?: addrs.firstOrNull()?.hostAddress
             ?: "127.0.0.1"
+    }
 
     private fun handlePair(exchange: HttpExchange) {
         if (exchange.requestMethod != "POST") return respond(exchange, 405, "")
@@ -145,6 +155,7 @@ object DSpotConnectServer {
         pairingCode = ""
         pairingExpiresAt = 0L
         pairedPhone = "D-Spot on Android"
+        savePersistedToken(token, pairedPhone!!)
         lastSeenAt = System.currentTimeMillis()
         _state.value = _state.value.copy(pairingCode = "", pairedPhone = pairedPhone, phoneConnected = true)
         val body = json.encodeToString(
@@ -200,11 +211,48 @@ object DSpotConnectServer {
             .getOrDefault(emptyList())
             .asSequence()
             .filter { runCatching { it.isUp && !it.isLoopback && !it.isVirtual }.getOrDefault(false) }
-            .filterNot { nic -> listOf("docker", "br-", "veth", "virbr", "vboxnet", "vmnet", "podman", "cni").any(nic.name::startsWith) }
+            .filterNot { nic ->
+                val name = nic.name.lowercase()
+                val display = nic.displayName.orEmpty().lowercase()
+                VIRTUAL_NIC_PREFIXES.any { prefix -> name.startsWith(prefix) || display.contains(prefix) }
+            }
             .flatMap { it.inetAddresses.asSequence().filterIsInstance<Inet4Address>() }
             .filterNot { it.isLoopbackAddress || it.isLinkLocalAddress }
             .distinctBy { it.hostAddress }
             .toList()
+
+    private fun tokenFile(): java.io.File =
+        java.io.File(System.getProperty("user.home"), ".dspot/connect_token")
+
+    private fun loadPersistedToken() {
+        runCatching {
+            val file = tokenFile()
+            if (file.exists()) {
+                val saved = file.readText().trim()
+                if (saved.length == 64 && saved.all { it in '0'..'9' || it in 'a'..'f' }) {
+                    accessToken = saved
+                    pairedPhone = "D-Spot on Android"
+                }
+            }
+        }
+    }
+
+    private fun savePersistedToken(token: String, phone: String) {
+        runCatching {
+            val file = tokenFile()
+            file.parentFile?.mkdirs()
+            file.writeText(token)
+        }
+    }
+
+    private fun clearPersistedToken() {
+        runCatching { tokenFile().delete() }
+    }
+
+    private val VIRTUAL_NIC_PREFIXES = listOf(
+        "docker", "br-", "veth", "virbr", "vboxnet", "vmnet", "podman", "cni",
+        "vethernet", "wsl", "hyper-v", "tailscale", "wg", "tun", "tap", "zerotier", "hamachi"
+    )
 
     private fun Inet4Address.isPrivateAddress(): Boolean =
         hostAddress.startsWith("10.") || hostAddress.startsWith("192.168.") ||

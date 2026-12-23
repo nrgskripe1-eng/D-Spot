@@ -2739,10 +2739,8 @@ internal class MediaServiceHandlerImpl(
             }
 
             else -> {
-                if (current >= loaded) {
-                    _simpleMediaState.value = SimpleMediaState.Buffering(player.currentPosition)
-                    Logger.d(TAG, "onPlaybackStateChanged: Buffering")
-                }
+                _simpleMediaState.value = SimpleMediaState.Buffering(player.currentPosition)
+                Logger.d(TAG, "onPlaybackStateChanged: Buffering")
             }
         }
     }
@@ -2913,28 +2911,15 @@ internal class MediaServiceHandlerImpl(
     }
 
     override fun onPlayerError(error: PlayerError) {
-        when (error.errorCode) {
-            PlayerConstants.ERROR_CODE_TIMEOUT -> {
-                Logger.e("Player Error", "onPlayerError (${error.errorCode}): ${error.message}")
-                if (isAppInForeground()) {
-                    showToast(ToastType.PlayerError(error.errorCodeName))
-                } else {
-                    Logger.w("Player Error", "App is not in foreground, skipping toast")
-                }
-                player.pause()
-            }
-
-            else -> {
-                Logger.e("Player Error", "onPlayerError (${error.errorCode}): ${error.message}")
-                pushPlayerError(error)
-                if (isAppInForeground()) {
-                    showToast(ToastType.PlayerError(error.errorCodeName))
-                } else {
-                    Logger.w("Player Error", "App is not in foreground, skipping toast")
-                }
-                player.pause()
-            }
+        Logger.e("Player Error", "onPlayerError (${error.errorCode}): ${error.message}")
+        pushPlayerError(error)
+        _simpleMediaState.value = SimpleMediaState.Initial
+        if (isAppInForeground()) {
+            showToast(ToastType.PlayerError(error.errorCodeName))
+        } else {
+            Logger.w("Player Error", "App is not in foreground, skipping toast")
         }
+        player.pause()
     }
 
     override fun shouldOpenOrCloseEqualizerIntent(shouldOpen: Boolean) {
