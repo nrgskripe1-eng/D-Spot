@@ -43,6 +43,9 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
+      - name: Compile Kotlin iOS Arm64 (verify before Xcode)
+        run: ./gradlew :composeApp:compileKotlinIosArm64 --console=plain
+
       - name: Build for Physical iOS Device (IPA)
         env:
           JAVA_HOME: ${{ env.JAVA_HOME }}
