@@ -1,4 +1,4 @@
-﻿package com.mika.dspot
+package com.mika.dspot
 
 import com.eygraber.uri.Uri
 import com.mika.domain.data.model.intent.GenericIntent
@@ -123,7 +123,7 @@ object DesktopDeepLinkHandler {
             // dspot://channel/UCxxx → https://dspot.app/app/channel/UCxxx
             // dspot://album?id=xxx → https://dspot.app/app/album?id=xxx
             parsed.scheme == "dspot" && parsed.host != null -> {
-                val host = parsed.host!!
+                val host = parsed.host ?: return null
                 val query = parsed.query?.let { "?$it" } ?: ""
                 val pathSuffix = parsed.pathSegments.joinToString("/").let {
                     if (it.isNotEmpty()) "/$it" else ""

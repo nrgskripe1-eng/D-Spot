@@ -371,6 +371,7 @@ class MpvPlayerAdapter(
 
                     InternalState.PREPARING -> {
                         internalPlayWhenReady = false
+                        notifyListeners { onIsPlayingChanged(false) }
                         Logger.d(TAG, "Pause: During PREPARING - will not auto-play")
                     }
 
@@ -428,6 +429,9 @@ class MpvPlayerAdapter(
             currentPlayer?.let { player ->
                 try {
                     player.seekTo(positionMs)
+                    if (internalPlayWhenReady && internalState != InternalState.PAUSED) {
+                        player.play()
+                    }
                     Logger.d(TAG, "Seeked to position: $positionMs")
                     // Same contract as the Android adapter: every seek is reported, whoever asked
                     // for it (seek bar, lyric tap, ±5 s, Control Center, SponsorBlock).
@@ -446,29 +450,37 @@ class MpvPlayerAdapter(
         if (mediaItemIndex !in playlist.indices) return
 
         coroutineScope.launch {
-            val shouldPlay = internalPlayWhenReady
-
-            // Cancel any ongoing crossfade and await completion
-            if (isCrossfading) {
-                Logger.d(TAG, "seekTo: Cancelling crossfade")
-                cancelCrossfadeAndCleanup(revertIndex = false)
-            }
-
-            // Cancel any ongoing load
-            currentLoadJob?.cancel()
-
-            // Eagerly reset cachedPosition so Discord RPC reads the correct start position
-            // immediately (prevents stale end-of-track position showing on loop/repeat)
-            cachedPosition = positionMs
-
-            localCurrentMediaItemIndex = mediaItemIndex
-            unpinCurrent()
-            currentPlayer?.release()
-            currentPlayer = null
-            currentPlayerIsVideo = false
-            _currentVideoFrames.value = null
-            loadAndPlayTrackInternal(mediaItemIndex, positionMs, shouldPlay)
+            seekToIndexInternal(mediaItemIndex, positionMs)
         }
+    }
+
+    private suspend fun seekToIndexInternal(
+        mediaItemIndex: Int,
+        positionMs: Long,
+    ) {
+        if (mediaItemIndex !in playlist.indices) return
+        val shouldPlay = internalPlayWhenReady
+
+        // Cancel any ongoing crossfade and await completion
+        if (isCrossfading) {
+            Logger.d(TAG, "seekTo: Cancelling crossfade")
+            cancelCrossfadeAndCleanup(revertIndex = false)
+        }
+
+        // Cancel any ongoing load
+        currentLoadJob?.cancel()
+
+        // Eagerly reset cachedPosition so Discord RPC reads the correct start position
+        // immediately (prevents stale end-of-track position showing on loop/repeat)
+        cachedPosition = positionMs
+
+        localCurrentMediaItemIndex = mediaItemIndex
+        unpinCurrent()
+        currentPlayer?.release()
+        currentPlayer = null
+        currentPlayerIsVideo = false
+        _currentVideoFrames.value = null
+        loadAndPlayTrackInternal(mediaItemIndex, positionMs, shouldPlay)
     }
 
     override fun seekBack() {
@@ -477,7 +489,8 @@ class MpvPlayerAdapter(
     }
 
     override fun seekForward() {
-        val newPosition = (cachedPosition + 5000).coerceAtMost(cachedDuration)
+        val end = cachedDuration
+        val newPosition = (cachedPosition + 5000).coerceAtMost(end)
         seekTo(newPosition)
     }
 
@@ -492,7 +505,7 @@ class MpvPlayerAdapter(
                 commitIncomingAsCurrent()
             }
             if (hasNextMediaItem()) {
-                seekTo(getNextMediaItemIndex(), 0)
+                seekToIndexInternal(getNextMediaItemIndex(), 0)
             } else if (wasCrossfading) {
                 // A+1 was the last track — stay on it; it is already promoted and announced.
                 Logger.d(TAG, "seekToNext: A+1 was the last track — staying on it")
@@ -521,7 +534,7 @@ class MpvPlayerAdapter(
             } else if (hasPreviousMediaItem()) {
                 Logger.d(TAG, "seekToPrevious: pos=${cachedPosition}ms <= ${positionThresholdMs}ms — going to previous track")
                 val prevIndex = getPreviousMediaItemIndex()
-                seekTo(prevIndex, 0)
+                seekToIndexInternal(prevIndex, 0)
             } else {
                 Logger.d(TAG, "seekToPrevious: No previous item, seeking to start")
                 currentPlayer?.seekTo(0)
@@ -1567,6 +1580,7 @@ class MpvPlayerAdapter(
 
                     // Pre-warm formats for the next 3 tracks in the queue so skipping feels instant.
                     coroutineScope.launch(Dispatchers.IO) {
+                        val watchVideo = dataStoreManager.watchVideoInsteadOfPlayingAudio.first() == DataStoreManager.TRUE
                         for (offset in 1..3) {
                             val upcoming = playlist.getOrNull(index + offset) ?: break
                             val fmt = streamRepository.getNewFormat(upcoming.mediaId).lastOrNull()
@@ -1576,7 +1590,7 @@ class MpvPlayerAdapter(
                                         dataStoreManager,
                                         upcoming.mediaId,
                                         isDownloading = false,
-                                        isVideo = false,
+                                        isVideo = watchVideo && upcoming.isVideo(),
                                     ).lastOrNull()
                                 }
                             }

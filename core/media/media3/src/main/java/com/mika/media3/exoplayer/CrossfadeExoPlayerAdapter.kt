@@ -53,6 +53,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.lastOrNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -792,29 +793,37 @@ internal class CrossfadeExoPlayerAdapter(
         if (mediaItemIndex !in playlist.indices) return
 
         coroutineScope.launch {
-            val shouldPlay = internalPlayWhenReady
-
-            // Cancel any ongoing crossfade
-            if (isCrossfading) {
-                Logger.d(TAG, "seekTo: Cancelling crossfade")
-                crossfadeJob?.cancel()
-                crossfadeJob = null
-                currentPlayerFilter?.enabled = false
-                secondaryPlayerFilter?.enabled = false
-                secondaryPlayer?.release()
-                secondaryPlayer = null
-                secondaryPlayerFilter = null
-                setCrossfading(false)
-            }
-
-            // Cancel any ongoing load
-            currentLoadJob?.cancel()
-
-            // Load the new track
-            localCurrentMediaItemIndex = mediaItemIndex
-            unpinCurrent()
-            loadAndPlayTrackInternal(mediaItemIndex, positionMs, shouldPlay)
+            seekToIndexInternal(mediaItemIndex, positionMs)
         }
+    }
+
+    private suspend fun seekToIndexInternal(
+        mediaItemIndex: Int,
+        positionMs: Long,
+    ) {
+        if (mediaItemIndex !in playlist.indices) return
+        val shouldPlay = internalPlayWhenReady
+
+        // Cancel any ongoing crossfade
+        if (isCrossfading) {
+            Logger.d(TAG, "seekTo: Cancelling crossfade")
+            crossfadeJob?.cancel()
+            crossfadeJob = null
+            currentPlayerFilter?.enabled = false
+            secondaryPlayerFilter?.enabled = false
+            secondaryPlayer?.release()
+            secondaryPlayer = null
+            secondaryPlayerFilter = null
+            setCrossfading(false)
+        }
+
+        // Cancel any ongoing load
+        currentLoadJob?.cancel()
+
+        // Load the new track
+        localCurrentMediaItemIndex = mediaItemIndex
+        unpinCurrent()
+        loadAndPlayTrackInternal(mediaItemIndex, positionMs, shouldPlay)
     }
 
     override fun seekBack() {
@@ -838,7 +847,7 @@ internal class CrossfadeExoPlayerAdapter(
                 commitIncomingAsCurrentInternal()
             }
             if (hasNextMediaItem()) {
-                seekTo(getNextMediaItemIndex(), 0)
+                seekToIndexInternal(getNextMediaItemIndex(), 0)
             } else if (wasCrossfading) {
                 // A+1 was the last track — stay on it (already promoted), just refresh metadata.
                 forwardingPlayer.notifyMediaItemChanged()
@@ -867,7 +876,7 @@ internal class CrossfadeExoPlayerAdapter(
             } else if (hasPreviousMediaItem()) {
                 Logger.d(TAG, "seekToPrevious: pos=${position}ms <= ${positionThresholdMs}ms — going to previous track")
                 val prevIndex = getPreviousMediaItemIndex()
-                seekTo(prevIndex, 0)
+                seekToIndexInternal(prevIndex, 0)
             } else {
                 Logger.d(TAG, "seekToPrevious: No previous item, seeking to start")
                 seekTo(0)
@@ -1627,7 +1636,10 @@ internal class CrossfadeExoPlayerAdapter(
      * absent or stale does it reach out to the network — but by that point the calling
      * coroutine is already on [Dispatchers.IO] and the suspension is invisible to the player.
      */
-    private suspend fun warmFormatCacheIfNeeded(videoId: String) {
+    private suspend fun warmFormatCacheIfNeeded(
+        videoId: String,
+        isVideo: Boolean = false,
+    ) {
         try {
             val format = withContext(Dispatchers.IO) {
                 streamRepository.getNewFormat(videoId).lastOrNull()
@@ -1643,7 +1655,7 @@ internal class CrossfadeExoPlayerAdapter(
                     dataStoreManager,
                     videoId,
                     isDownloading = false,
-                    isVideo = false,
+                    isVideo = isVideo,
                 ).lastOrNull()
             }
         } catch (e: Exception) {
@@ -1732,9 +1744,10 @@ internal class CrossfadeExoPlayerAdapter(
 
                     // Pre-warm formats for the next 3 tracks in the queue so skipping feels instant.
                     coroutineScope.launch(Dispatchers.IO) {
+                        val watchVideo = dataStoreManager.watchVideoInsteadOfPlayingAudio.first() == DataStoreManager.Values.TRUE
                         for (offset in 1..3) {
                             val upcoming = playlist.getOrNull(index + offset) ?: break
-                            warmFormatCacheIfNeeded(upcoming.mediaId)
+                            warmFormatCacheIfNeeded(upcoming.mediaId, isVideo = watchVideo && upcoming.isVideo())
                         }
                     }
 

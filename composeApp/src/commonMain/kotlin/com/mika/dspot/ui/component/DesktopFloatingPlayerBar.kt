@@ -168,6 +168,7 @@ fun DesktopFloatingPlayerBar(
     Box(
         modifier = modifier
             .widthIn(max = 660.dp)
+            .fillMaxWidth()
             .padding(top = 20.dp)
             .graphicsLayer {
                 this.alpha        = alpha.value

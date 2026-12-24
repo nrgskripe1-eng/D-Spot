@@ -1250,6 +1250,7 @@ fun SettingScreen(
                         )
                     },
                 )
+                /*
                 SettingItem(
                     title = stringResource(Res.string.auto_download_liked_songs),
                     subtitle = stringResource(Res.string.auto_download_liked_songs_description),
@@ -1299,6 +1300,7 @@ fun SettingScreen(
                     subtitle = stringResource(Res.string.keep_your_youtube_playlist_offline_description),
                     switch = (keepYoutubePlaylistOffline to { viewModel.setKeepYouTubePlaylistOffline(it) }),
                 )
+                */
                 /*
                 SettingItem(
                     title = stringResource(Res.string.combine_local_and_youtube_liked_songs),

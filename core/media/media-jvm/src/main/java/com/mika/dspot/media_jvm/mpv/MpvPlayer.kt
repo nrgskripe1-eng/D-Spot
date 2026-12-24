@@ -179,7 +179,7 @@ class MpvPlayer private constructor(
          */
         fun create(
             audioOnly: Boolean = true,
-            networkCacheSeconds: Int = 2,
+            networkCacheSeconds: Int = 1,
             liveStream: Boolean = false,
         ): MpvPlayer? {
             val lib = MpvLibrary.INSTANCE ?: return null
@@ -277,7 +277,10 @@ class MpvPlayer private constructor(
             // Fast keyframe-aligned seek + audio-locked A/V sync so music video seeking
             // resumes immediately without decoding intermediate frames or drifting out of sync.
             option("hr-seek", "no")
+            option("hr-seek-framedrop", "yes")
             option("video-sync", "audio")
+            option("scale", "bilinear")
+            option("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=2,rw_timeout=5000000")
 
             // cache-secs alone is only a target; the hard ceiling is demuxer-max-bytes, whose
             // default is 150 MB forward plus a back-buffer. Two handles exist at once during a

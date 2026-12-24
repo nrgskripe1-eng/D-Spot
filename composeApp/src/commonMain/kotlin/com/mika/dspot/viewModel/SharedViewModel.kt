@@ -408,7 +408,7 @@ class SharedViewModel(
                         metadataDurationMs.takeIf { it > 0L }
                             ?: mediaPlayerHandler.getPlayerDuration().takeIf { it > 0L }
                             ?: -1L
-                    _timeline.update { it.copy(total = seededTotal) }
+                    _timeline.update { it.copy(current = 0L, total = seededTotal) }
                     state.songEntity?.let { track ->
                         _nowPlayingScreenData.value =
                             NowPlayingScreenData(

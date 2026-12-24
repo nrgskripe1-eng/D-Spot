@@ -397,7 +397,7 @@ internal class DataStoreManagerImpl(
 
     override val sendBackToGoogle =
         settingsDataStore.data.map { preferences ->
-            preferences[SEND_BACK_TO_GOOGLE] ?: FALSE
+            preferences[SEND_BACK_TO_GOOGLE] ?: TRUE
         }
 
     override suspend fun setSendBackToGoogle(send: Boolean) {
@@ -528,7 +528,7 @@ internal class DataStoreManagerImpl(
 
     override val watchVideoInsteadOfPlayingAudio =
         settingsDataStore.data.map { preferences ->
-            preferences[WATCH_VIDEO_INSTEAD_OF_PLAYING_AUDIO] ?: FALSE
+            preferences[WATCH_VIDEO_INSTEAD_OF_PLAYING_AUDIO] ?: TRUE
         }
 
     override suspend fun setWatchVideoInsteadOfPlayingAudio(watch: Boolean) {
@@ -547,7 +547,7 @@ internal class DataStoreManagerImpl(
 
     override val radioAudioOnly =
         settingsDataStore.data.map { preferences ->
-            preferences[RADIO_AUDIO_ONLY] ?: FALSE
+            preferences[RADIO_AUDIO_ONLY] ?: TRUE
         }
 
     override suspend fun setRadioAudioOnly(audioOnly: Boolean) {
@@ -769,7 +769,7 @@ internal class DataStoreManagerImpl(
 
     override val syncFollowToYouTube: Flow<String> =
         settingsDataStore.data.map { preferences ->
-            preferences[SYNC_FOLLOW_TO_YOUTUBE] ?: FALSE
+            preferences[SYNC_FOLLOW_TO_YOUTUBE] ?: TRUE
         }
 
     override suspend fun setSyncFollowToYouTube(enabled: Boolean) {
@@ -1170,7 +1170,7 @@ internal class DataStoreManagerImpl(
 
     override val keepYouTubePlaylistOffline: Flow<String> =
         settingsDataStore.data.map { preferences ->
-            preferences[KEEP_YOUTUBE_PLAYLIST_OFFLINE] ?: FALSE
+            preferences[KEEP_YOUTUBE_PLAYLIST_OFFLINE] ?: TRUE
         }
 
     override suspend fun setKeepYouTubePlaylistOffline(keep: Boolean) {
@@ -1488,7 +1488,7 @@ internal class DataStoreManagerImpl(
     // Defaults to FALSE: it spends storage and mobile data on the user's behalf.
     override val autoDownloadLikedSongs: Flow<String> =
         settingsDataStore.data.map { preferences ->
-            preferences[AUTO_DOWNLOAD_LIKED_SONGS] ?: FALSE
+            preferences[AUTO_DOWNLOAD_LIKED_SONGS] ?: TRUE
         }
 
     override suspend fun setAutoDownloadLikedSongs(enabled: Boolean) {
