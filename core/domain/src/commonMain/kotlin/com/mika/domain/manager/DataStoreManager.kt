@@ -608,6 +608,10 @@ interface DataStoreManager {
 
     suspend fun setAutoBackupLastTime(time: Long)
 
+    val lastSeenChangelogVersion: Flow<String>
+
+    suspend fun setLastSeenChangelogVersion(version: String)
+
     enum class ProxyType {
         PROXY_TYPE_HTTP,
         PROXY_TYPE_SOCKS,

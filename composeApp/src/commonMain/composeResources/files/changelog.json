@@ -61,5 +61,14 @@
       { "type": "improvement", "text": "🔎 In-Settings Search — Instantly filter and find any configuration option" },
       { "type": "improvement", "text": "✨ Modern Home Redesign — Refined QuickPicks layout, hero artwork, and navigation polish" }
     ]
+  },
+  {
+    "version": "2.3.30",
+    "date": "2026-12-25",
+    "changes": [
+      { "type": "new", "text": "What's New pop-up on app updates so you never miss new features" },
+      { "type": "improvement", "text": "Redesigned Changelog screen with category filters, grouped changes, and current version badge" },
+      { "type": "fix", "text": "Fixed version sorting in Changelog for multi-digit version numbers" }
+    ]
   }
 ]

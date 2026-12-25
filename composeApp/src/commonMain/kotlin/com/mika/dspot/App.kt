@@ -71,6 +71,11 @@ import com.mika.common.LibraryChipType
 import com.mika.domain.data.player.GenericMediaItem
 import com.mika.domain.manager.DataStoreManager
 import com.mika.domain.manager.DataStoreManager.Values.TRUE
+import kotlinx.coroutines.launch
+import com.mika.dspot.ui.navigation.destination.home.ChangelogDestination
+import com.mika.dspot.ui.screen.other.ChangelogEntry
+import com.mika.dspot.ui.screen.other.WhatsNewDialog
+import com.mika.dspot.ui.screen.other.loadChangelogEntries
 import com.mika.logger.Logger
 import com.mika.dspot.expect.Orientation
 import com.mika.dspot.expect.currentOrientation
@@ -224,6 +229,9 @@ fun App(
     var shouldShowUpdateDialog by rememberSaveable {
         mutableStateOf(false)
     }
+    var whatsNewEntry by remember { mutableStateOf<ChangelogEntry?>(null) }
+    val whatsNewScope = androidx.compose.runtime.rememberCoroutineScope()
+    val appDataStoreManager: DataStoreManager = org.koin.compose.koinInject()
     var installedAppVersionName by remember {
         mutableStateOf(getInstalledAppVersionName() ?: VersionManager.getVersionName())
     }
@@ -232,7 +240,7 @@ fun App(
     // Every dialog this file raises on its own. Home's launch banner waits until none is up; see
     // LocalAppDialogOpen. (The banner waits for a running update check by itself.)
     val appDialogOpen =
-        shouldShowUpdateDialog || showNotificationPermissionDialog ||
+        shouldShowUpdateDialog || whatsNewEntry != null || showNotificationPermissionDialog ||
             showDesktopNotificationPermissionDialog || sleepTimerState.isDone
 
     // Set by the first press or wheel scroll anywhere in the app this launch, or by opening Now
@@ -526,6 +534,21 @@ fun App(
 
     LaunchedEffect(Unit) {
         cleanupDownloadedUpdates(VersionManager.getVersionName())
+    }
+
+    LaunchedEffect(installedAppVersionName) {
+        val lastSeen = appDataStoreManager.lastSeenChangelogVersion.first()
+        if (lastSeen.isEmpty()) {
+            appDataStoreManager.setLastSeenChangelogVersion(installedAppVersionName)
+        } else if (lastSeen != installedAppVersionName) {
+            val entries = loadChangelogEntries()
+            val match = entries.firstOrNull { it.version == installedAppVersionName }
+            if (match != null) {
+                whatsNewEntry = match
+            } else {
+                appDataStoreManager.setLastSeenChangelogVersion(installedAppVersionName)
+            }
+        }
     }
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -891,6 +914,25 @@ fun App(
                                 stringResource(Res.string.good_night),
                                 style = typo().bodySmall,
                             )
+                        },
+                    )
+                }
+
+                whatsNewEntry?.let { entry ->
+                    WhatsNewDialog(
+                        entry = entry,
+                        onDismiss = {
+                            whatsNewEntry = null
+                            whatsNewScope.launch {
+                                appDataStoreManager.setLastSeenChangelogVersion(installedAppVersionName)
+                            }
+                        },
+                        onSeeAllChanges = {
+                            whatsNewEntry = null
+                            whatsNewScope.launch {
+                                appDataStoreManager.setLastSeenChangelogVersion(installedAppVersionName)
+                            }
+                            navController.navigate(ChangelogDestination)
                         },
                     )
                 }

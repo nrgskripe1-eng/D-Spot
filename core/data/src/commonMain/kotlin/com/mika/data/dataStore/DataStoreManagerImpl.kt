@@ -1780,8 +1780,22 @@ internal class DataStoreManagerImpl(
         }
     }
 
+    override val lastSeenChangelogVersion: Flow<String> =
+        settingsDataStore.data.map { preferences ->
+            preferences[LAST_SEEN_CHANGELOG_VERSION] ?: ""
+        }
+
+    override suspend fun setLastSeenChangelogVersion(version: String) {
+        withContext(Dispatchers.Default) {
+            settingsDataStore.edit { settings ->
+                settings[LAST_SEEN_CHANGELOG_VERSION] = version
+            }
+        }
+    }
+
     companion object Settings {
         val APP_VERSION = stringPreferencesKey("app_version")
+        val LAST_SEEN_CHANGELOG_VERSION = stringPreferencesKey("last_seen_changelog_version")
         val COOKIE = stringPreferencesKey("cookie")
 
         val PAGE_ID = stringPreferencesKey("page_id")

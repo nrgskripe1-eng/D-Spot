@@ -1,7 +1,7 @@
 package com.mika.dspot.ui.screen.other
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,19 +19,28 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -56,30 +66,64 @@ import com.mika.dspot.ui.component.RippleIconButton
 import com.mika.dspot.ui.icon.ArrowBackIosNew
 import com.mika.dspot.ui.icon.SimpIcons
 import com.mika.dspot.ui.theme.typo
+import com.mika.dspot.utils.VersionManager
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import dspot.composeapp.generated.resources.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.jetbrains.compose.resources.stringResource
-import dspot.composeapp.generated.resources.*
-import org.jetbrains.compose.resources.ExperimentalResourceApi
 
 // ── Data model ───────────────────────────────────────────────────────────────
 
 @Serializable
-private data class ChangelogEntry(
+data class ChangelogEntry(
     val version: String,
     val date: String,
     val changes: List<ChangeItem>,
 )
 
 @Serializable
-private data class ChangeItem(
+data class ChangeItem(
     val type: String, // "new" | "improvement" | "fix"
     val text: String,
 )
+
+private enum class ChangelogFilter(val label: String, val typeKey: String?) {
+    ALL("All", null),
+    NEW("New", "new"),
+    IMPROVEMENT("Improved", "improvement"),
+    FIX("Fixes", "fix"),
+}
+
+private val changelogJson = Json { ignoreUnknownKeys = true }
+
+private fun parseSemVer(version: String): List<Int> =
+    version
+        .trimStart('v', 'V')
+        .substringBefore('-')
+        .split('.')
+        .map { it.toIntOrNull() ?: 0 }
+
+private fun compareSemVerDesc(a: ChangelogEntry, b: ChangelogEntry): Int {
+    val va = parseSemVer(a.version)
+    val vb = parseSemVer(b.version)
+    val maxLen = maxOf(va.size, vb.size)
+    for (i in 0 until maxLen) {
+        val pa = va.getOrElse(i) { 0 }
+        val pb = vb.getOrElse(i) { 0 }
+        if (pa != pb) return pb.compareTo(pa)
+    }
+    return 0
+}
+
+suspend fun loadChangelogEntries(): List<ChangelogEntry> =
+    runCatching {
+        val raw = Res.readBytes("files/changelog.json").decodeToString()
+        changelogJson.decodeFromString<List<ChangelogEntry>>(raw).sortedWith(::compareSemVerDesc)
+    }.getOrDefault(emptyList())
 
 // ── Screen ───────────────────────────────────────────────────────────────────
 
@@ -93,6 +137,8 @@ fun ChangelogScreen(
     val listState = rememberLazyListState()
     val density = LocalDensity.current
     var topAppBarHeight by remember { mutableStateOf(0.dp) }
+    var selectedFilter by rememberSaveable { mutableStateOf(ChangelogFilter.ALL) }
+    val currentVersion = remember { VersionManager.getVersionName() }
 
     val isAtTop by remember {
         derivedStateOf {
@@ -101,8 +147,18 @@ fun ChangelogScreen(
     }
 
     val changelog by produceState<List<ChangelogEntry>>(initialValue = emptyList()) {
-        val raw = Res.readBytes("files/changelog.json").decodeToString()
-        value = Json.decodeFromString<List<ChangelogEntry>>(raw).sortedByDescending { it.version }
+        value = loadChangelogEntries()
+    }
+
+    val filteredChangelog = remember(changelog, selectedFilter) {
+        if (selectedFilter.typeKey == null) {
+            changelog
+        } else {
+            changelog.mapNotNull { entry ->
+                val matching = entry.changes.filter { it.type == selectedFilter.typeKey }
+                if (matching.isEmpty()) null else entry.copy(changes = matching)
+            }
+        }
     }
 
     Box(
@@ -119,8 +175,44 @@ fun ChangelogScreen(
                 ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            itemsIndexed(changelog) { index, entry ->
-                ChangelogCard(entry = entry, isLatest = index == 0)
+            item(key = "filter_row") {
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ChangelogFilter.entries.forEach { filter ->
+                        val selected = selectedFilter == filter
+                        FilterChip(
+                            selected = selected,
+                            onClick = { selectedFilter = filter },
+                            label = {
+                                Text(
+                                    text = filter.label,
+                                    style = typo().labelMedium,
+                                )
+                            },
+                            colors =
+                                FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                ),
+                        )
+                    }
+                }
+            }
+
+            itemsIndexed(
+                items = filteredChangelog,
+                key = { _, entry -> entry.version },
+            ) { index, entry ->
+                ChangelogCard(
+                    entry = entry,
+                    isLatest = index == 0 && selectedFilter == ChangelogFilter.ALL,
+                    isCurrent = entry.version == currentVersion,
+                )
             }
         }
     }
@@ -168,14 +260,77 @@ fun ChangelogScreen(
     }
 }
 
+// ── What's New pop-up dialog ─────────────────────────────────────────────────
+
+@Composable
+fun WhatsNewDialog(
+    entry: ChangelogEntry,
+    onDismiss: () -> Unit,
+    onSeeAllChanges: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "What's New",
+                    style = typo().titleLarge.copy(fontWeight = FontWeight.Bold),
+                )
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Text(
+                        text = "v${entry.version}",
+                        style = typo().labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = entry.date,
+                    style = typo().bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                GroupedChangesList(changes = entry.changes)
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) {
+                Text("Got it")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onSeeAllChanges) {
+                Text("See all changes")
+            }
+        },
+    )
+}
+
 // ── Changelog card ───────────────────────────────────────────────────────────
 
 @Composable
 private fun ChangelogCard(
     entry: ChangelogEntry,
     isLatest: Boolean,
+    isCurrent: Boolean,
 ) {
-    var expanded by rememberSaveable(entry.version) { mutableStateOf(isLatest) }
+    var expanded by rememberSaveable(entry.version) { mutableStateOf(isLatest || isCurrent) }
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 90f else -90f,
         animationSpec = tween(250),
@@ -201,7 +356,7 @@ private fun ChangelogCard(
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color =
-                        if (isLatest) {
+                        if (isLatest || isCurrent) {
                             MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.surfaceContainerHighest
@@ -211,7 +366,7 @@ private fun ChangelogCard(
                         text = "v${entry.version}",
                         style = typo().labelMedium.copy(fontWeight = FontWeight.Bold),
                         color =
-                            if (isLatest) {
+                            if (isLatest || isCurrent) {
                                 MaterialTheme.colorScheme.onPrimary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -229,6 +384,22 @@ private fun ChangelogCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
+
+                // Current installed badge
+                if (isCurrent) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                    ) {
+                        Text(
+                            text = "Current",
+                            style = typo().labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
 
                 // Latest pill
                 if (isLatest) {
@@ -266,9 +437,37 @@ private fun ChangelogCard(
                         Modifier
                             .fillMaxWidth()
                             .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    entry.changes.forEach { change ->
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    )
+                    GroupedChangesList(changes = entry.changes)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupedChangesList(changes: List<ChangeItem>) {
+    val sections =
+        listOf(
+            "new" to "What's New",
+            "improvement" to "Improvements",
+            "fix" to "Bug Fixes",
+        )
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        sections.forEach { (typeKey, header) ->
+            val items = changes.filter { it.type == typeKey }
+            if (items.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = header,
+                        style = typo().labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    items.forEach { change ->
                         ChangeRow(change = change)
                     }
                 }
